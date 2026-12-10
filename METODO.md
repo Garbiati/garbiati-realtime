@@ -26,13 +26,14 @@ Para cada decisão que muda comportamento, custo ou manutenção, registrar: **c
 
 Alcance editorial pode desempatar, mas desejo de uso, adoção, busca e visualização são métricas diferentes. Não usar nenhum desses indicadores como prova de desempenho ou de audiência futura. Para este caso, o [survey de 2026](https://survey.stackoverflow.co/2026/technology/data/da-webframe) dá um sinal de interesse entre respondentes, não de buscas no Brasil. Formato inspirado no [ADR de Michael Nygard](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions.html).
 
-## Decisão 001: tecnologia da primeira fatia
+## ADR 001: runtime do primeiro episódio
 
-**Status: proposta reaberta; a tecnologia da aplicação não foi aprovada.** A comparação anterior de bancos era dentro de uma hipótese em .NET. PostgreSQL é a direção sugerida para o experimento de carga. Fazer uma comparação documental curta entre .NET/SignalR e Node/Socket.IO. Escolher uma primeira stack com justificativa explícita. Uma segunda implementação é opcional; se realizada para comparar desempenho, manter o mesmo contrato de comportamento, persistência, carga e critérios de recuperação. Familiaridade e futura integração entram como custos e benefícios separados, não como evidência de desempenho.
+**Status: aceito.** Alessandro Garbiati, 10/12/2026, por volta de 19:06 (São Paulo, UTC−03).
 
-- **A (recomendada):** uma aplicação ASP.NET Core + SignalR, uma página HTML/JS simples e EF Core com SQLite para histórico local. Anexos na etapa seguinte, via HTTP, com armazenamento local e autorização de participantes. Um processo; nada de Redis, microserviços ou nuvem agora.
-- **B:** mesma aplicação e interface, mas PostgreSQL desde o começo. Faz sentido se a primeira rodada também precisar representar gravações concorrentes ou um banco compartilhado entre instâncias; acrescenta um serviço pra configurar e operar.
+**Opções:** Node.js e .NET. **Escolha: Node.js**. Motivo do autor: o primeiro episódio deve mostrar como ele avalia e entrega numa stack menos familiar, usando voz, revisão e testes. Uma stack mais conhecida pode ser explorada em outro episódio para investigar ganhos de tempo e manutenção; não há ganho presumido nem compromisso de refazer a POC.
 
-A primeira fatia prova presença, mensagem privada e recuperação do histórico. As demais partes do aceite seguem no plano. Reavaliar o banco se a carga representativa indicar contenção nas gravações ou se a execução precisar de mais de uma instância. Registrar antes o perfil da carga e o limite aceitável; não atribuir ao transporte um gargalo da persistência.
+**Contrapartida:** mais tempo potencial de aprendizado e revisão. Popularidade não é justificativa de desempenho. Medir o que o protótipo fez; só comparar desempenho de runtimes com experimentos equivalentes. **Reavaliar** se faltar suporte demonstrável ao contrato de entrega, ou se manutenção ou carga mostrarem um gargalo que mude a decisão.
+
+O framework de tempo real (incluindo Socket.IO como opção) e a configuração da persistência são decisões separadas; PostgreSQL permanece a direção proposta para o benchmark.
 
 Referências: [GitHub Spec Kit](https://github.github.com/spec-kit/), [SignalR em produção](https://learn.microsoft.com/pt-br/aspnet/core/signalr/scale?view=aspnetcore-10.0), [limitações do provedor SQLite do EF Core](https://learn.microsoft.com/ef/core/providers/sqlite/limitations).
