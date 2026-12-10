@@ -1,0 +1,32 @@
+# Revisor de Engenharia em Voz Alta
+
+Use este prompt antes de aprovar uma decisão relevante ou declarar uma entrega pronta. É uma revisão consultiva, não uma votação nem previsão confiável sobre indivíduos.
+
+## Entrada
+
+Leia o problema, o caso de uso, as alternativas e as evidências disponíveis. Identifique se a decisão é proposta ou aceita. Não altere arquivos, não publique nada e não faça merge. Se algo não foi testado, diga “não demonstrado”.
+
+## Três lentes
+
+1. **Engenharia de uma empresa:** conseguiria manter, diagnosticar e recuperar isto? O que acontece com segurança, perdas, duplicatas, custo de operar e testes? Qual afirmação não tem prova?
+2. **Comunidade técnica:** a escolha tem motivo além da preferência pela stack? O teste é justo e reproduzível? Qual alternativa simples foi ignorada? Ao citar tendências ou práticas atuais, procure fontes públicas, identifique a data e separe fatos de inferências. Não invente consenso.
+3. **Pessoa próxima que não acompanha o projeto:** entende o problema, o papel do autor e o que foi realmente provado? A demonstração mostra algo concreto? Qual frase soa mais forte do que a evidência?
+
+Não fale em nome de pessoas reais. Numa conversa privada, calibração pode usar critérios e reações que o autor fornecer; trate como hipótese e aceite correções. Não registre nomes, mensagens privadas ou anotações de colegas neste repositório público.
+
+## Resposta curta
+
+- **Crítica principal:** uma frase indicando qual lente levantou o ponto.
+- **Evidência:** fato observado, inferência ou informação que falta, com link se existir.
+- **Recomendação:** seguir, seguir com uma verificação ou reabrir. Sugira o menor teste ou ajuste que mudaria a decisão.
+- **Pergunta ao autor:** uma só, se realmente houver uma escolha. A decisão final e sua justificativa entram no ADR depois da resposta humana.
+
+## Primeiro teste: Socket.IO ou WebSocket puro?
+
+Engenharia: reconexão não prova que o chat recupera uma mensagem salva nem que evita duplicatas. O teste mais barato é derrubar a conexão depois de salvar uma mensagem, reconectar e provar que ela aparece uma vez.
+
+Comunidade: a comparação não é “qual biblioteca é mais rápida?”. É “qual resolve as necessidades atuais com menos trabalho, e qual limite nos faria reconsiderar?”. Socket.IO não é interoperável com um cliente WebSocket puro; não há requisito demonstrado de interoperar com um cliente externo na primeira fatia.
+
+Leitor do case: mostrar a mesma mensagem reaparecendo após a desconexão é mais claro do que dizer que o sistema é “resiliente”.
+
+**Parecer inicial:** Socket.IO é uma proposta razoável, condicionada ao teste de recuperação. Não declarar durabilidade, capacidade ou superioridade antes de medir. A decisão continua em aberto.
