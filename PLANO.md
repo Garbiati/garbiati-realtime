@@ -19,6 +19,13 @@ Uma POC pessoal e independente de comunicação em tempo real, inspirada no bás
 
 Metas aprovadas: **p95 ≤ 1 segundo** e **p99 ≤ 3 segundos** para entrega de mensagens de texto. Medir do envio pelo cliente até o recebimento pelo cliente destinatário, não até a confirmação do servidor. Informar o número de entregas esperadas, recebidas, perdidas e duplicadas. Perdas e timeouts contam como falhas, não como amostras a descartar silenciosamente; a regra global de aprovação por falhas ainda será definida antes da execução. Registrar latência e falhas separadamente por degrau.
 
+### Confirmação de aceitação e entrega
+
+- Cada mensagem tem um ID estável. Distinguir a tentativa do cliente, o ACK de aceitação do servidor **após persistência** e o ACK de recebimento do cliente destinatário. Em grupos, medir por destinatário esperado. Recebido não significa lido.
+- Sem ACK de aceitação, mostrar estado não confirmado; a nova tentativa usa o mesmo ID para não duplicar. Uma mensagem aceita sem ACK do destinatário fica pendente. Recuperar pelo histórico na reconexão; a falta de ACK, por si só, não prova perda.
+- Em carga normal com destinatários online, acima de 3 s até 10 s inclusive é atraso; sem confirmação após 10 s é falha naquele prazo, não descarte. Se o ACK chegar depois, registrar como entrega tardia; se nunca chegar no período observado, registrar como não confirmada. Separar cenários de destinatário offline e reconexão.
+- No benchmark, cruzar IDs de aceitação, recebimento e ACK. Medir latência até o recebimento no destino e tempo de confirmação separadamente, sem subtrair relógios não sincronizados. Registrar pendências, entregas tardias, tentativas e duplicatas. A política de retenção e o limite global de falhas continuam em aberto.
+
 ## Diário de decisão
 
 Por decisão: intenção ditada (resumo revisado, nunca a transcrição bruta), alternativas, decisão humana, mudança, teste e resultado. Registrar ferramenta, modelo e tokens quando verificáveis; caso contrário, tempo, rodadas e métricas disponíveis. Uma eventual adaptação a outro produto é uma etapa separada, sujeita às próprias aprovações.
