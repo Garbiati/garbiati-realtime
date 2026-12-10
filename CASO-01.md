@@ -8,6 +8,20 @@ Uma pessoa autenticada na demo precisa ver quem está online e iniciar uma conve
 - **Segunda fatia:** anexos com indicador de progresso, conclusão, falha e retentativa. Proposta de lista inicial: PNG/JPEG, PDF, DOCX e XLSX. Restringir outros formatos, incluindo executáveis e arquivos com macros; validar do lado do servidor. Só os participantes podem baixar, mesmo conhecendo o link. Arquivos via HTTP, eventos da conversa pelo socket.
 - **Depois:** grupos (previstos na POC, não na primeira fatia) e links ricos para telas, funcionalidades e requisições de outro sistema. Não construir chamadas, integração com sistemas internos nem permissões por organização agora.
 
+## Discovery | O que a primeira versão deve provar
+
+O [Slack documenta conversas diretas](https://slack.com/help/articles/212281468-Understand-direct-messages) e [anexos em DM](https://slack.com/help/articles/201330736-Add-files-to-Slack). O [Teams mostra progresso até o arquivo ficar disponível](https://support.microsoft.com/pt-br/teams/chat/send-a-file-picture-or-link-in-microsoft-teams). Essas referências ajudam a escolher a experiência, não revelam a implementação interna.
+
+| Cenário | O que o usuário vê | Como provar |
+| --- | --- | --- |
+| Duas pessoas online | Presença atual e conversa privada com texto e emoji | Duas sessões de teste; texto e emoji chegam; uma terceira não lê o histórico |
+| O destinatário cai durante o envio | Mensagem salva, mas não confirmada pelo destinatário | Desconectar e reconectar; a mesma mensagem aparece uma vez |
+| Falha de envio e outra mensagem passa na frente | “Não enviada”; o remetente decide se tenta de novo | Reproduzir a sequência e conferir IDs, ordem e ausência de duplicata |
+| Anexo em rede lenta | Progresso durante a transferência; arquivo disponível só depois de aceito | Simular rede lenta, cancelar e repetir; sem cartão de arquivo quebrado |
+| Anexo recusado ou download sem acesso | Motivo claro para o remetente; acesso negado a terceiros | Arquivos fictícios, tipo e tamanho fora do limite, teste de autorização no download |
+
+**Componente de upload em avaliação:** começar com seletor e progresso nativos para um arquivo por vez. Avaliar [Uppy Status Bar](https://uppy.io/docs/status-bar/) se fila, cancelamento ou retentativa justificarem a dependência. Em ambos os casos, progresso de transferência não é aprovação do arquivo; regras de formato e acesso ficam no servidor ([OWASP: uploads](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html)).
+
 ## ADR 002 | Biblioteca de comunicação
 
 **Status: proposta.** Node.js já foi escolhido; a biblioteca ainda depende de decisão humana.
