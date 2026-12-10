@@ -18,9 +18,17 @@ O [plano](PLANO.md) define o que precisa funcionar. Este documento registra como
 
 Começamos com estes dois arquivos. Separar decisões em `docs/decisoes/` e evidências em `docs/testes/` quando houver conteúdo suficiente, sem criar pastas só por criar.
 
+## ADRs leves: por que fizemos assim?
+
+Aplicar 80/20: fazer uma verificação curta e suficiente para uma decisão reversível. Comparar no máximo duas opções relevantes por padrão. Só aprofundar quando houver risco de segurança, privacidade, perda de dados, custo difícil de reverter, ou evidência de que a conclusão pode mudar. Não implementar duas versões apenas para justificar uma opção.
+
+Para cada decisão que muda comportamento, custo ou manutenção, registrar: **contexto e opções; evidência consultada; escolha e justificativa do humano; quem decidiu e data/hora com fuso; contrapartida; quando reavaliar**. Antes da aprovação, status “proposta”, sem preencher autor ou horário como se já houvesse decisão. Para detalhes locais e triviais, basta o PR ou diário. A decisão anterior continua visível se for substituída.
+
+Alcance editorial pode desempatar, mas desejo de uso, adoção, busca e visualização são métricas diferentes. Não usar nenhum desses indicadores como prova de desempenho ou de audiência futura. Para este caso, o [survey de 2026](https://survey.stackoverflow.co/2026/technology/data/da-webframe) dá um sinal de interesse entre respondentes, não de buscas no Brasil. Formato inspirado no [ADR de Michael Nygard](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions.html).
+
 ## Decisão 001: tecnologia da primeira fatia
 
-**Status: proposta reaberta; a tecnologia da aplicação não foi aprovada.** A comparação anterior de bancos era dentro de uma hipótese em .NET. PostgreSQL é a direção sugerida para o experimento de carga. Avaliar .NET/SignalR e Node com o mesmo contrato de comportamento, persistência, carga e critérios de recuperação antes de convergir. Familiaridade e futura integração entram como custos e benefícios separados, não como evidência de desempenho.
+**Status: proposta reaberta; a tecnologia da aplicação não foi aprovada.** A comparação anterior de bancos era dentro de uma hipótese em .NET. PostgreSQL é a direção sugerida para o experimento de carga. Fazer uma comparação documental curta entre .NET/SignalR e Node/Socket.IO. Escolher uma primeira stack com justificativa explícita. Uma segunda implementação é opcional; se realizada para comparar desempenho, manter o mesmo contrato de comportamento, persistência, carga e critérios de recuperação. Familiaridade e futura integração entram como custos e benefícios separados, não como evidência de desempenho.
 
 - **A (recomendada):** uma aplicação ASP.NET Core + SignalR, uma página HTML/JS simples e EF Core com SQLite para histórico local. Anexos na etapa seguinte, via HTTP, com armazenamento local e autorização de participantes. Um processo; nada de Redis, microserviços ou nuvem agora.
 - **B:** mesma aplicação e interface, mas PostgreSQL desde o começo. Faz sentido se a primeira rodada também precisar representar gravações concorrentes ou um banco compartilhado entre instâncias; acrescenta um serviço pra configurar e operar.
