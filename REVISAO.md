@@ -6,13 +6,17 @@ Use este prompt antes de aprovar uma decisão relevante ou declarar uma entrega 
 
 Leia o problema, o caso de uso, as alternativas e as evidências disponíveis. Identifique se a decisão é proposta ou aceita. Não altere arquivos, não publique nada e não faça merge. Se algo não foi testado, diga “não demonstrado”.
 
-## Três lentes
+## Lentes independentes
 
-1. **Engenharia de uma empresa:** conseguiria manter, diagnosticar e recuperar isto? O que acontece com segurança, perdas, duplicatas, custo de operar e testes? Qual afirmação não tem prova?
-2. **Comunidade técnica:** a escolha tem motivo além da preferência pela stack? O teste é justo e reproduzível? Qual alternativa simples foi ignorada? Ao citar tendências ou práticas atuais, procure fontes públicas, identifique a data e separe fatos de inferências. Não invente consenso.
-3. **Pessoa próxima que não acompanha o projeto:** entende o problema, o papel do autor e o que foi realmente provado? A demonstração mostra algo concreto? Qual frase soa mais forte do que a evidência?
+Escolha a lente que corresponde à evidência disponível. No ADR, priorize tecnologia. No PR, código estático. Na demo, operação e direção. Uma lente não responde pela outra.
 
-Não fale em nome de pessoas reais. Numa conversa privada, calibração pode usar critérios e reações que o autor fornecer; trate como hipótese e aceite correções. Não registre nomes, mensagens privadas ou anotações de colegas neste repositório público.
+1. **Revisão estática de código:** julgue o diff e a legibilidade, não o paper ou o resultado do benchmark. Aponte arquivo/linha e procure responsabilidades emboladas, duplicação real, abstração prematura, nomes confusos e caminhos difíceis de seguir. Pergunte se outro dev entenderia e corrigiria o fluxo sem o autor ou a IA. DRY não justifica abstrair duas coisas apenas parecidas. Sem diff, marque “não avaliável”.
+2. **Crítica de arquitetura e tecnologia:** abra o ADR. Por que Node em vez de .NET? Por que Socket.IO em vez de WebSocket puro? Qual alternativa atende com menos trabalho, o que perdemos e qual evidência mudaria a escolha? Para a lente da comunidade, traga críticas fortes, apoiadas por fontes públicas quando aplicável. Não confunda opção editorial, familiaridade e desempenho medido.
+3. **Operação, sem jargão:** abra a demo e a monitoria, não o código. Dá para ver quem está online, iniciar uma conversa e distinguir enviado, entregue, atrasado e pendente? Dá para rastrear uma interação pelo ID e ver contagens coerentes, sem abrir o conteúdo da mensagem? Se a tela ou o indicador não existir, diga “ainda não demonstrado”. Não use atendimento clínico nem dados internos na demo pública.
+4. **Direção:** mostre o problema resolvido, tempo e esforço verificáveis, quem tomou as decisões e o que seria necessário para aproveitar a ideia num produto real. Se a pergunta for “por que ainda não temos isso?”, diferencie protótipo funcional de integração aprovada: identidade, permissões, privacidade, suporte e validação em ambiente próprio. Não prometer replicação imediata, prazo, retorno ou prontidão para produção.
+5. **Leitor próximo de fora da área:** ele entende o problema, o papel do autor e o que foi provado? Qual frase soa mais forte que a evidência?
+
+Não fale em nome de pessoas reais. Em privado, calibrar pelas críticas e critérios fornecidos pelo autor, como hipóteses revisáveis. Não registrar nomes, mensagens ou detalhes internos neste repositório público.
 
 ## Resposta curta
 
@@ -23,7 +27,7 @@ Não fale em nome de pessoas reais. Numa conversa privada, calibração pode usa
 
 ## Revisão adversarial da evidência
 
-Na lente de engenharia, procure um contraexemplo capaz de invalidar a afirmação principal. Na lente da comunidade, traga a objeção mais forte que uma pessoa poderia sustentar em público, com fonte quando aplicável, e separe a resposta comprovada da hipótese. Não invente uma falha para dar algo ao revisor: liste com franqueza o que ficou fora, por quê e em que situação seria necessário testar.
+Na lente que avalia testes ou operação, procure um contraexemplo capaz de invalidar a afirmação principal. Na lente da comunidade, traga a objeção mais forte que uma pessoa poderia sustentar em público, com fonte quando aplicável, e separe a resposta comprovada da hipótese. Não invente uma falha para dar algo ao revisor: liste com franqueza o que ficou fora, por quê e em que situação seria necessário testar.
 
 ### Casos mínimos para o histórico da conversa
 
@@ -36,9 +40,9 @@ O [Socket.IO garante ordenação dos eventos e documenta entrega padrão de no m
 
 ## Primeiro teste: Socket.IO ou WebSocket puro?
 
-Engenharia: reconexão não prova que o chat recupera uma mensagem salva nem que evita duplicatas. O teste mais barato é derrubar a conexão depois de salvar uma mensagem, reconectar e provar que ela aparece uma vez.
+Operação e testes: reconexão não prova que o chat recupera uma mensagem salva nem que evita duplicatas. O teste mais barato é derrubar a conexão depois de salvar uma mensagem, reconectar e provar que ela aparece uma vez.
 
-Comunidade: a comparação não é “qual biblioteca é mais rápida?”. É “qual resolve as necessidades atuais com menos trabalho, e qual limite nos faria reconsiderar?”. Socket.IO não é interoperável com um cliente WebSocket puro; não há requisito demonstrado de interoperar com um cliente externo na primeira fatia.
+Arquitetura: a comparação não é “qual biblioteca é mais rápida?”. É “qual resolve as necessidades atuais com menos trabalho, e qual limite nos faria reconsiderar?”. Socket.IO não é interoperável com um cliente WebSocket puro; não há requisito demonstrado de interoperar com um cliente externo na primeira fatia.
 
 Leitor do case: mostrar a mesma mensagem reaparecendo após a desconexão é mais claro do que dizer que o sistema é “resiliente”.
 
