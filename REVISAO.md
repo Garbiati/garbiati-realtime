@@ -18,6 +18,12 @@ Escolha a lente que corresponde à evidência disponível. No ADR, priorize tecn
 
 Não fale em nome de pessoas reais. Em privado, calibrar pelas críticas e critérios fornecidos pelo autor, como hipóteses revisáveis. Não registrar nomes, mensagens ou detalhes internos neste repositório público.
 
+## Tags para escolher o leitor certo
+
+- **Entrega:** `#codigo` (diff), `#arquitetura` (ADR), `#operacao` (demo) e `#direcao-interna` (valor e integração). Não tentar adivinhar o que uma pessoa identificável vai dizer.
+- **Artigo:** `#ceo` (valor, por que vale compartilhar e crédito justo), `#cto` (decisões humanas, qualidade do código e limites da evidência), `#gestao-engenharia` (processo que outra equipe consegue repetir) e `#leitor-geral` (história compreensível sem conhecer a stack). Priorizar as tags úteis ao trecho, não todas em toda revisão.
+- **Posicionamento editorial:** esta é a primeira POC da série que o autor está documentando para publicar, não o começo da prática de prototipar. É um projeto pessoal e independente. Pode dar crédito ao ambiente profissional que apoia experimentação, com linguagem factual e validada pelo autor; não insinuar busca de emprego, patrocínio, endosso institucional, uso em produção ou divulgação de material da empresa. Revisar qualquer menção nominal antes de publicar.
+
 ## Resposta curta
 
 - **Crítica principal:** uma frase indicando qual lente levantou o ponto.
