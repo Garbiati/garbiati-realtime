@@ -1,18 +1,20 @@
 # Engenharia em Voz Alta | Garbiati Realtime
 
-Uma POC pessoal e independente para descobrir a menor solução de comunicação em tempo real que atende à carga proposta. Nada de código, dados, segredos ou detalhes internos de terceiros. Não é um serviço pronto para produção.
+Uma POC pessoal e independente de comunicação em tempo real, inspirada no básico do Slack e do Teams. Só identidades e arquivos fictícios, sem material interno de terceiros. Não é um serviço pronto para produção.
 
-## Primeira entrega
+## O que significa pronto
 
-Baseline em ASP.NET Core com SignalR: duas identidades fictícias, presença e notificação efêmera. Instruções para subir localmente e reproduzir os testes. Sem chat, anexos, banco, persistência ou deploy. Comparar WebSocket direto e um servidor pronto em contêiner apenas sob as mesmas condições; não construir três produtos completos.
+1. **Presença:** usuários autenticados na demo conseguem ver quem está online. Não há separação por empresa. Uma etiqueta fictícia de organização pode entrar depois, sem afetar acesso ou visibilidade.
+2. **Conversas:** enviar texto em uma conversa privada entre duas pessoas e criar conversas em grupo com três pessoas. Só participantes podem ver a conversa e seu histórico. Após recarregar ou reconectar, o histórico pode ser recuperado sem duplicatas.
+3. **Anexos:** enviar e baixar imagens e documentos, começando por PNG/JPEG, PDF e DOC/DOCX. Aplicar limites de tamanho, validação de tipo e acesso restrito aos participantes, inclusive pelo link direto. Testar só com arquivos fictícios. Outros formatos e upload de vídeo são opcionais; chamadas de áudio e vídeo estão fora.
 
-## Prova de aceite
+## Ordem de implementação
 
-1. Uma notificação chega ao destinatário autorizado; organizações fictícias distintas não recebem eventos fora do seu escopo.
-2. Simular desconexão e reinício local. Medir recuperação, convergência de presença, perdas e duplicatas. Não confundir reconexão com garantia de entrega.
-3. Rodar 200 usuários virtuais apenas em ambiente próprio. Fixar antes as metas e o perfil de carga. Registrar duração, conexões efetivas, frequência e tamanho dos eventos, latência p50/p95, falhas, CPU e memória.
-4. Revisar o código e repetir os testes. Publicar resultados bons ou ruins com versão, ambiente e limites. Uma futura adaptação a um produto real requer revisão e aprovação separadas.
+1. Começar localmente com ASP.NET Core e SignalR: uma interface web simples, duas identidades fictícias, presença, conversa privada com texto e histórico mínimo.
+2. Adicionar o terceiro usuário, grupos e anexos. Usar o canal em tempo real para sinalizar mensagens; transferir arquivos via HTTP com autorização, sem passar conteúdo pelo socket.
+3. Simular desconexão e reinício local. Medir recuperação e convergência de presença, perdas e duplicatas. Comparar alternativas apenas se o baseline trouxer um motivo mensurável.
+4. Rodar 200 usuários virtuais em ambiente próprio. Fixar metas e perfil antes do teste; registrar conexões efetivas, duração, volume, p50/p95 de entrega, falhas, CPU e memória. Documentar como subir, rodar os testes e reproduzir o resultado. Não publicar números ou resultados sem revisão humana.
 
 ## Diário de decisão
 
-Por decisão: intenção ditada (resumo revisado, nunca a transcrição bruta), alternativas, decisão humana, mudança, teste e resultado. Registrar ferramenta, modelo e tokens quando verificáveis; senão, tempo, rodadas e métricas disponíveis. Nada de credenciais ou material privado no diário.
+Por decisão: intenção ditada (resumo revisado, nunca a transcrição bruta), alternativas, decisão humana, mudança, teste e resultado. Registrar ferramenta, modelo e tokens quando verificáveis; caso contrário, tempo, rodadas e métricas disponíveis. Uma eventual adaptação a outro produto é uma etapa separada, sujeita às próprias aprovações.
