@@ -20,6 +20,8 @@ Começamos com estes dois arquivos. Separar decisões em `docs/decisoes/` e evid
 
 ## ADRs leves: por que fizemos assim?
 
+Antes de aprovar uma decisão relevante ou declarar uma entrega pronta, aplicar o [revisor de Engenharia em Voz Alta](REVISAO.md). Levar ao autor a principal objeção, o que a evidência sustenta e uma recomendação. A revisão não substitui a escolha humana.
+
 Aplicar 80/20: fazer uma verificação curta e suficiente para uma decisão reversível. Comparar no máximo duas opções relevantes por padrão. Só aprofundar quando houver risco de segurança, privacidade, perda de dados, custo difícil de reverter, ou evidência de que a conclusão pode mudar. Não implementar duas versões apenas para justificar uma opção.
 
 Para cada decisão que muda comportamento, custo ou manutenção, registrar: **contexto e opções; evidência consultada; escolha e justificativa do humano; quem decidiu e data/hora com fuso; contrapartida; quando reavaliar**. Antes da aprovação, status “proposta”, sem preencher autor ou horário como se já houvesse decisão. Para detalhes locais e triviais, basta o PR ou diário. A decisão anterior continua visível se for substituída.
