@@ -2,6 +2,13 @@
 
 O [plano](PLANO.md) define o que precisa funcionar. Este documento registra como saímos da conversa para o código e para uma prova reproduzível. GitHub é a fonte de verdade; a conversa por voz é o ponto de partida.
 
+## Discovery antes de escolher tecnologia
+
+1. Partir da jornada: quem está usando, o que quer fazer e o que espera ver. Observar o comportamento de produtos atuais ou documentação de uso; não confundir referência de experiência com prova da arquitetura deles.
+2. Para cada caso de uso, mapear o caminho normal e as interrupções: falta de rede, demora, rejeição, reconexão, repetição, perda de permissão e recuperação, conforme se apliquem. Descrever o que o usuário vê, o que pode fazer e como o sistema comprova o estado. Exemplo de anexo: progresso, conclusão, falha e retentativa; explorar componente existente só depois de fechar o comportamento esperado.
+3. Classificar os casos em essencial para a primeira versão, posterior ou dúvida a resolver. Amarrar cada caso essencial a teste reproduzível e evidência. Uma POC pode provar várias hipóteses, mas não recebe crédito pelo que não testou; regra e evidência podem ser reaproveitadas mesmo se o código mudar.
+4. Separar experiência, garantias de entrega e escolha de tecnologia. Sem ACK, distinguir aceitação, persistência, despacho, recepção e confirmação; correlacionar por ID, sem conteúdo de mensagens nos logs. Só atribuir um problema ao runtime após isolar a etapa, controlar o cenário e comparar.
+
 ## Um ciclo por fatia
 
 1. **Definir:** problema, exemplo de uso, critério verificável e o que fica fora.
@@ -13,7 +20,7 @@ Começamos com estes dois arquivos. Separar decisões em `docs/decisoes/` e evid
 
 ## Decisão 001: tecnologia da primeira fatia
 
-**Status: proposta, aguardando decisão humana.**
+**Status: proposta reaberta; a tecnologia da aplicação não foi aprovada.** A comparação anterior de bancos era dentro de uma hipótese em .NET. PostgreSQL é a direção sugerida para o experimento de carga. Avaliar .NET/SignalR e Node com o mesmo contrato de comportamento, persistência, carga e critérios de recuperação antes de convergir. Familiaridade e futura integração entram como custos e benefícios separados, não como evidência de desempenho.
 
 - **A (recomendada):** uma aplicação ASP.NET Core + SignalR, uma página HTML/JS simples e EF Core com SQLite para histórico local. Anexos na etapa seguinte, via HTTP, com armazenamento local e autorização de participantes. Um processo; nada de Redis, microserviços ou nuvem agora.
 - **B:** mesma aplicação e interface, mas PostgreSQL desde o começo. Faz sentido se a primeira rodada também precisar representar gravações concorrentes ou um banco compartilhado entre instâncias; acrescenta um serviço pra configurar e operar.
