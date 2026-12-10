@@ -26,6 +26,13 @@ Metas aprovadas: **p95 ≤ 1 segundo** e **p99 ≤ 3 segundos** para entrega de 
 - Em carga normal com destinatários online, acima de 3 s até 10 s inclusive é atraso; sem confirmação após 10 s é falha naquele prazo, não descarte. Se o ACK chegar depois, registrar como entrega tardia; se nunca chegar no período observado, registrar como não confirmada. Separar cenários de destinatário offline e reconexão.
 - No benchmark, cruzar IDs de aceitação, recebimento e ACK. Medir latência até o recebimento no destino e tempo de confirmação separadamente, sem subtrair relógios não sincronizados. Registrar pendências, entregas tardias, tentativas e duplicatas. A política de retenção e o limite global de falhas continuam em aberto.
 
+### Retentativa sem quebrar o contexto da conversa
+
+- Regra por conversa para mensagens **ainda não aceitas** pelo servidor. Se não houve mensagem posterior do mesmo remetente aceita naquela conversa, reprocessar automaticamente a sequência pendente em ordem, com tentativas limitadas. Se uma posterior já foi aceita, não reenviar a antiga automaticamente: marcar “Não enviada” e oferecer “Tentar novamente”.
+- Antes de reenviar ou declarar falha quando o ACK estiver ausente, reconciliar pelo ID. Repetir com o mesmo identificador para evitar duplicata quando a gravação ocorreu, mas o ACK se perdeu. Uma retentativa manual de uma mensagem comprovadamente não aceita entra na posição atual; não reescreve a conversa.
+- Se o servidor já salvou a mensagem e só falta ACK do destinatário, mostrar estado pendente de entrega e recuperar pelo histórico; não pedir ao remetente que mande outra cópia. O corte de 10 segundos do benchmark não muda esta regra.
+- Aceite: uma sequência pendente chega em ordem quando nada a ultrapassou; se a primeira falha e as quatro seguintes são aceitas, a primeira só é novamente submetida por ação do remetente; se o ACK se perdeu após a gravação, reconciliação não cria outra mensagem.
+
 ## Diário de decisão
 
 Por decisão: intenção ditada (resumo revisado, nunca a transcrição bruta), alternativas, decisão humana, mudança, teste e resultado. Registrar ferramenta, modelo e tokens quando verificáveis; caso contrário, tempo, rodadas e métricas disponíveis. Uma eventual adaptação a outro produto é uma etapa separada, sujeita às próprias aprovações.
