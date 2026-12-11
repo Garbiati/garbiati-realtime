@@ -52,6 +52,10 @@ function PasswordField({field,label,value,change,visible,toggle,signup}:{field:s
    h('input',{id,name:field,required:true,type:visible?'text':'password',placeholder:field==='password'?(signup?'Choose a password':'Enter your password'):'Repeat your password',maxLength:256,autoComplete:signup?'new-password':'current-password',value,onChange:(e:import('react').ChangeEvent<HTMLInputElement>)=>change(e.currentTarget.value)}),
    h('button',{type:'button',className:'password-eye','aria-label':(visible?'Hide ':'Show ')+label.toLowerCase(),'aria-pressed':visible,'data-password-field':field,onClick:toggle},h(Eye,{visible}))));
 }
+function HomeIcon(){
+ return h('svg',{width:20,height:20,viewBox:'0 0 20 20',fill:'none','aria-hidden':true,stroke:'currentColor',strokeWidth:1.35,strokeLinecap:'round',strokeLinejoin:'round'},
+  h('path',{d:'M2.5 9 10 3l7.5 6M4.5 7.5V17h11V7.5M8 17v-4.1a2 2 0 0 1 4 0V17'}));
+}
 function ComposerIcon({kind}:{kind:'emoji'|'clip'}){
  return h('svg',{width:21,height:21,viewBox:'0 0 22 22',fill:'none','aria-hidden':true,stroke:'currentColor',strokeWidth:1.4,strokeLinecap:'round',strokeLinejoin:'round'},
   kind==='clip'?h('path',{d:'M15.6 6.4 8.7 13.3a2 2 0 0 0 2.8 2.8l7-7a3.3 3.3 0 0 0-4.7-4.7l-8 8a4.7 4.7 0 0 0 6.6 6.6l6.6-6.6'}):
@@ -81,7 +85,7 @@ function App(){
  const draftInput=useRef<HTMLInputElement|null>(null),fileInput=useRef<HTMLInputElement|null>(null);
  function unlockAudio(){try{const c=audio.current??new AudioContext();audio.current=c;if(c.state==='suspended')void c.resume().catch(()=>{});}catch{/* badges do not depend on audio */}}
  function playChime(){
-  const c=audio.current;if(!c||c.state!=='running'||!document.hasFocus()||document.visibilityState!=='visible')return;
+  const c=audio.current;if(!c||c.state!=='running')return;
   try{const o=c.createOscillator(),g=c.createGain(),t=c.currentTime;o.type='sine';o.frequency.setValueAtTime(740,t);o.frequency.setValueAtTime(988,t+.07);
    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.055,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.26);
    o.connect(g);g.connect(c.destination);o.onended=()=>{o.disconnect();g.disconnect();};o.start(t);o.stop(t+.27);
@@ -141,6 +145,12 @@ function App(){
  }
  async function logout(){try{await api('session','DELETE');}finally{reset();setUser('');setError('');}}
  async function refresh(id:string){try{const h=await api<HistoryPayload>('conversations/'+id+'/messages');change(id,h.messages);if(active.current?.id===id){setCursor(h.nextCursor);setHistoryError('');clearUnread(active.current.person.id);}return true;}catch(e){if(active.current?.id===id)setHistoryError(e instanceof ApiError&&e.status===404?'Conversation not found':'Couldn’t load messages');return false;}}
+ function goHome(){
+  generation.current++;
+  active.current=null;
+  setSelected(null);setLoading(false);setCursor(null);setBusyOlder(false);
+  setHistoryError('');setUploadError('');setEmojiOpen(false);
+ }
  async function open(p:Person){const token=++generation.current;setEmojiOpen(false);setUploadError('');setLoading(true);setHistoryError('');setCursor(null);try{const c=await api<{id:string}>('conversations/direct','POST',{recipientId:p.id});if(token!==generation.current)return;const next={id:c.id,person:p};active.current=next;setSelected(next);await refresh(c.id);if(token===generation.current)queueMicrotask(()=>bottom.current?.scrollIntoView({block:'nearest'}));}catch(e){if(token===generation.current)setHistoryError(e instanceof ApiError&&e.status===404?'Conversation not found':'Couldn’t load messages');}finally{if(token===generation.current)setLoading(false);}}
  async function older(){if(!selected)return;const id=selected.id, before=feed.current?.scrollHeight||0;if(!cursor||busyOlder)return;setBusyOlder(true);try{const h=await api<HistoryPayload>('conversations/'+id+'/messages?cursor='+encodeURIComponent(cursor));change(id,h.messages);if(active.current?.id===id)setCursor(h.nextCursor);requestAnimationFrame(()=>{if(feed.current&&active.current?.id===id)feed.current.scrollTop=feed.current.scrollHeight-before;});}catch{if(active.current?.id===id)setHistoryError('Couldn’t load messages');}finally{setBusyOlder(false);}}
  function dispatch(id:string,p:Pending){
@@ -193,16 +203,19 @@ function App(){
    h('button',{type:'button',className:'quiet signup-link',disabled:loginBusy,onClick:switchForm},signup?'Back to sign in':'New here? Sign up')));
 
  return el('main','shell layout',
-  el('aside','sidebar',el('div','brand',el('span','sigil','GR'),el('div','brand-title','Garbiati Realtime',el('small','muted','Local demo'))),h('h2',{className:'section-heading'},'People'),
+  el('aside','sidebar',
+   el('div','sidebar-wordmark',el('span','wordmark-name','Garbiati'),el('span','wordmark-detail','Realtime')),
+   h('nav',{className:'sidebar-nav','aria-label':'Chat navigation'},h('button',{type:'button',className:'home-link','aria-current':selected?undefined:'page',onClick:goHome},h(HomeIcon),el('span','home-label','Home'))),
+   h('h2',{className:'section-heading'},'People'),
   ...people.filter((p:Person)=>p.id!==me.id).map((p:Person)=>h('button',{key:p.id,type:'button',className:'person '+(contact?.id===p.id?'selected':''),disabled:!p.online&&contact?.id!==p.id&&!unread[p.id],onClick:()=>open(p)},badge(p.name),el('span','person-name',p.name,el('small','person-presence',el('i',p.online?'dot live':'dot'),p.online?'Online':'Offline')),unread[p.id]?el('span','unread-badge','New'):null)),
   el('div','identity',badge(me.name),el('span','person-name',me.name,el('small','muted',online?'Signed in':'Reconnecting')),h('button',{type:'button',className:'quiet',onClick:logout},'Sign out'))),
   el('section','conversation',
-    contact?el('header','chat-head',badge(contact.name),el('div','partner',h('h1',null,contact.name),el('small','muted','Private conversation')),el('span','presence',el('i',contact.online?'dot live':'dot'),contact.online?'Online':'Offline')):el('header','chat-head',h('h1',null,'Private chat')),
+    contact?el('header','chat-head',badge(contact.name),el('div','partner',h('h1',null,contact.name),el('small','muted','Private conversation')),el('span','presence',el('i',contact.online?'dot live':'dot'),contact.online?'Online':'Offline')):el('header','chat-head home-header'),
     h('div',{className:'desk',ref:feed,onScroll:()=>{const pane=feed.current;if(pane&&pane.scrollTop<24&&pane.scrollHeight>pane.clientHeight+30&&cursor&&!busyOlder)void older();}},
       !online?h('div',{className:'alert',role:'status'},'Reconnecting… Your draft is kept.'):null,
       historyError?h('div',{className:'center',role:'alert'},historyError,id?h('button',{type:'button',onClick:()=>refresh(id)},'Try again'):null):null,
       loading?h('div',{className:'history-loading',role:'status'},'Loading messages…'):null,
-      !id&&!historyError&&!loading?el('div','center',h('h2',null,people.some(p=>p.id!==me.id&&p.online)?'Start a conversation':'No one is online'),el('p','muted',people.some(p=>p.id!==me.id&&p.online)?'Select someone who’s online in the People list.':'People will appear as online when they connect.')):null,
+      !id&&!historyError&&!loading?el('section','center home-card',el('p','home-eyebrow','Private chat'),h('h1',null,people.some(p=>p.id!==me.id&&p.online)?'Start a conversation':'No one is online'),el('p','muted',people.some(p=>p.id!==me.id&&p.online)?'Select someone who’s online in the People list.':'People will appear as online when they connect.')):null,
       id?el('div','timeline',cursor?h('button',{type:'button',className:'older quiet',onClick:older,disabled:busyOlder},busyOlder?'Loading…':'Load older messages'):null,
         el('div','day','TODAY'),...((messages[id]||[]) as Message[]).map(m=>h('div',{key:m.id,className:'message '+(m.authorId===me.id?'out':''),'data-message-id':m.id},m.text?el('p','bubble',m.text):null,m.attachment?h('a',{className:'sent-file',href:'/api/conversations/'+id+'/attachments/'+m.id,download:m.attachment.name},h(ComposerIcon,{kind:'clip'}),el('span','file-name',m.attachment.name),el('small','muted','Download')):null,el('small','stamp',dt(m.createdAt)+(m.authorId===me.id?' · '+(m.deliveryStatus==='delivered'?'Delivered':'Saved · awaiting delivery'):'') ))),
         ...((pending[id]||[]) as Pending[]).map(p=>h('div',{key:p.id,className:'message out pending'},p.text?el('p','bubble',p.text):null,p.file?el('div','sent-file',h(ComposerIcon,{kind:'clip'}),el('span','file-name',p.file.name)):null,el('small','stamp',p.state==='sending'?(p.file?'Uploading…':'Sending…'):p.state==='failed'?(p.file?'Couldn’t upload':'Couldn’t send'):'Send not confirmed'),p.state!=='sending'?h('button',{type:'button',className:'quiet',disabled:!online,onClick:()=>dispatch(id,p)},'Try again'):null)),

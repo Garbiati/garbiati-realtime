@@ -82,7 +82,11 @@ participants can download. An unsuccessful upload keeps the message and file
 available for retry; the same send ID will not create a duplicate.
 
 The first incoming live message outside the open conversation shows a New badge.
-It may play a chime in a focused, visible window after an interaction allows sound.
+It may play a chime while that page stays open, once an interaction allows sound.
 More messages in that conversation are silent until it is opened. Badges are
 local to the app session; this is not push delivery or a read receipt. No audio
 recording or calls are included.
+
+Use **Home** above the People list to close a conversation without signing out
+or discarding a draft. For the manual sound check, leave the receiving profile
+on Home after clicking in the app, then switch to the other profile and send.

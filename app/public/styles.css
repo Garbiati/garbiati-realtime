@@ -23,3 +23,19 @@
 .file-name{min-width:0;overflow-wrap:anywhere}.attachment-draft button{margin-left:auto}
 .sent-file{max-width:100%;text-decoration:none}.sent-file:hover{text-decoration:underline}
 .unread-badge{background:#502b35;color:#fff2d7;border:1px solid #ad946f;border-radius:2px;padding:3px 7px;margin-left:auto;font-size:12px}
+
+.sidebar-wordmark{display:grid;gap:5px;padding:0 10px 13px;border-bottom:1px solid #514943}
+.wordmark-name{font-family:Cinzel,Georgia,serif;font-size:28px;line-height:1.1;color:#eee1c9;letter-spacing:.015em}
+.wordmark-detail{font-size:10px;letter-spacing:.30em;text-transform:uppercase;color:#ceb27c}
+.sidebar-nav{margin-top:3px}
+.sidebar .home-link{position:relative;display:flex;align-items:center;gap:12px;width:100%;height:41px;padding:0 12px;border:1px solid transparent;background:#20222979;color:#ded5c5;text-align:left;font-size:14px}
+.sidebar .home-link svg{flex:none;color:#dac393}
+.sidebar .home-link:hover{background:#343032}
+.sidebar .home-link[aria-current=page]{background:#3b3329;border-color:#927857;color:#f4e5c9}
+.sidebar .home-link[aria-current=page]:before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:2px;background:#d0ab72}
+.home-card{width:min(100%,495px);padding:25px 32px}
+.home-card h1{font-size:30px;font-weight:400}
+.home-eyebrow{font-size:11px;font-weight:600;color:#ceb27c;text-transform:uppercase;letter-spacing:.1em}
+@media(max-width:700px){.sidebar-wordmark{padding-left:4px}.wordmark-name{font-size:20px}.wordmark-detail{font-size:9px;letter-spacing:.2em}.home-card{padding:18px}.home-card h1{font-size:22px}}
+.desk:has(.home-card):not(:has(.alert)){display:grid;place-items:center;padding-bottom:92px}
+.desk:has(.home-card):not(:has(.alert)) .home-card{margin:0}

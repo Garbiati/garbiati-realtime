@@ -188,10 +188,30 @@ try{
   assert.equal(await B.evaluate(has('😀')),false);
   await send(A,'😀');await B.until(has('😀'));
  });
- await check('One unread cue for an inactive chat, silence on repeat, clear on open',async()=>{
+ await check('Home closes the conversation, stays signed in and keeps the draft',async()=>{
+  await person(A,'Bruno');
+  const draft='Keep this draft '+text;
+  await A.evaluate('('+((value)=>{
+   const input=document.querySelector('input[aria-label=Message]');
+   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);
+   input.dispatchEvent(new Event('input',{bubbles:true}));
+  }).toString()+')('+JSON.stringify(draft)+')');
+  await A.evaluate('document.querySelector(".home-link").click()');
+  await A.until('!!document.querySelector(".home-card")&&!document.querySelector(".composer")');
+  assert.equal(await A.evaluate('fetch("/api/session").then(r=>r.status)'),200);
+  assert.equal(await A.evaluate('document.querySelector(".home-link").getAttribute("aria-current")'),'page');
+  await person(A,'Bruno');
+  await A.until('document.querySelector("input[aria-label=Message]").value==='+JSON.stringify(draft));
+ });
+ await check('Home receives one unread cue, repeats stay silent, opening clears the badge',async()=>{
   await A.call('Emulation.setFocusEmulationEnabled',{enabled:true});
   await A.call('Input.dispatchMouseEvent',{type:'mousePressed',x:420,y:120,button:'left',clickCount:1});
   await A.call('Input.dispatchMouseEvent',{type:'mouseReleased',x:420,y:120,button:'left',clickCount:1});
+  await person(A,'Cristiano');
+  await A.evaluate('document.querySelector(".home-link").click()');
+  await A.until('!!document.querySelector(".home-card")');
+  await A.call('Emulation.setFocusEmulationEnabled',{enabled:false});
+  await C.call('Page.bringToFront');
   await person(C,'Alessandro');
   const badge='Array.from(document.querySelectorAll(".person")).some(x=>x.textContent.includes("Cristiano")&&!!x.querySelector(".unread-badge"))';
   const count=await A.evaluate('window.chimeStarts');
@@ -200,7 +220,7 @@ try{
   await send(C,'Second unread '+text);await sleep(250);assert.equal(await A.evaluate('window.chimeStarts'),count+1);
   await person(A,'Cristiano');await A.until('!('+badge+')');
   await send(C,'Already open '+text);await A.until(has('Already open '+text));assert.equal(await A.evaluate('window.chimeStarts'),count+1);
-  await person(A,'Bruno');await send(C,'Unread again '+text);await A.until('window.chimeStarts==='+String(count+2));
+  await A.evaluate('document.querySelector(".home-link").click()');await send(C,'Unread again '+text);await A.until('window.chimeStarts==='+String(count+2));
   await A.call('Emulation.setFocusEmulationEnabled',{enabled:false});
  });
  await check('Private attachment persists and downloads only for a participant',async()=>{
