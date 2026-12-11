@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "include": [
+    "./**/*.ts",
+    "../server.ts",
+    "../auth.ts",
+    "../db.ts",
+    "../setup.ts"
+  ]
+}
