@@ -20,7 +20,7 @@ let ws;let browser;const result={origin,checks:[],failure:null};
 function check(name,fn){return Promise.resolve().then(fn).then(v=>{result.checks.push({name,status:'passed'});console.log('PASS',name);return v;},e=>{result.checks.push({name,status:'failed'});throw e;});}
 async function poll(fn,ms=10000){const finish=Date.now()+ms;let last;while(Date.now()<finish){try{const r=await fn();if(r)return r;}catch(e){last=e;}await sleep(75);}throw Error('Timed out'+(last?': '+last.message:''));}
 try{
- const file=await poll(()=>readFile(join(profile,'DevToolsActivePort'),'utf8'),12000);
+ // Hosted runners can take longer to open Chrome after a clean image build.\n const file=await poll(()=>readFile(join(profile,'DevToolsActivePort'),'utf8'),45000);
  const [port,path]=file.trim().split('\n');ws=new WebSocket('ws://127.0.0.1:'+port+path);
  await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});let seq=0;const pending=new Map();const listeners=new Map();
  ws.onmessage=e=>{const m=JSON.parse(e.data);if(!m.id){listeners.get(m.sessionId+' '+m.method)?.(m.params);return;}const p=pending.get(m.id);if(!p)return;pending.delete(m.id);m.error?p[1](Error(m.error.message)):p[0](m.result);};
