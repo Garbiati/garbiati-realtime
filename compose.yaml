@@ -34,6 +34,34 @@ services:
       - db-secret:/run/demo-secret:ro
   app:
     build: .
+    develop:
+      watch:
+        - path: ./app
+          action: rebuild
+        - path: ./backend
+          action: rebuild
+        - path: ./shared
+          action: rebuild
+        - path: ./sql
+          action: rebuild
+        - path: ./package.json
+          action: rebuild
+        - path: ./package-lock.json
+          action: rebuild
+        - path: ./tsconfig.json
+          action: rebuild
+        - path: ./Dockerfile
+          action: rebuild
+        - path: ./build.mjs
+          action: rebuild
+        - path: ./auth.ts
+          action: rebuild
+        - path: ./db.ts
+          action: rebuild
+        - path: ./server.ts
+          action: rebuild
+        - path: ./setup.ts
+          action: rebuild
     environment:
       PGHOST: db
       PGUSER: garbiati

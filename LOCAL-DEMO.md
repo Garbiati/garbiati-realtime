@@ -17,6 +17,16 @@ account in a different browser profile.
 Existing accounts and chats remain in the database. An existing username
 cannot be registered again; use the original login or choose a different username.
 
+### Rebuild automatically after source changes
+
+To start the app and watch it, run `docker compose up --build --watch` and
+leave that terminal open. If it is already running, use
+`docker compose watch --no-up app` instead. A `git pull --ff-only` in a second
+terminal can update watched files; Compose rebuilds only the app container.
+PostgreSQL and its data volumes stay in place. Refresh the browser after the
+app is ready again. This does not pull Git changes or deploy anything by itself.
+Restart Compose explicitly when changing `compose.yaml`.
+
 Stop without deleting data:
 
 ```sh
