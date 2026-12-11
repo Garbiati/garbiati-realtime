@@ -247,6 +247,45 @@ try{
   assert.equal(await C.evaluate('fetch('+JSON.stringify(path)+').then(r=>r.status)'),404);
   await B.call('Page.reload');await person(B,'Alessandro');await B.until('!!('+link+')');
  });
+ await check('Phone opens a full-width chat, keeps drafts and returns home',async()=>{
+  const root='document.querySelector(".layout")';
+  const selected='document.querySelector(".chat-head .partner h1")';
+  const visible=(selector)=>'getComputedStyle(document.querySelector('+JSON.stringify(selector)+')).display!=="none"';
+  const home='document.querySelector(".mobile-back")';
+  try{
+   for(const width of [390,320]){
+    await A.call('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true});
+    await A.call('Emulation.setTouchEmulationEnabled',{enabled:true});
+    await A.evaluate('document.querySelector(".home-link").click()');
+    await A.until('!'+root+'.classList.contains("chat-open")');
+    await A.until(visible('.sidebar')+'&& !('+visible('.conversation')+')');
+    assert.equal(await A.evaluate('document.documentElement.scrollWidth <= window.innerWidth'),true);
+    await person(A,'Bruno');
+    await A.until(selected+'?.textContent==="Bruno"');
+    await A.until(visible('.conversation')+'&& !('+visible('.sidebar')+')');
+    const bounds=await A.evaluate('(()=>{const r=document.querySelector(".composer").getBoundingClientRect(),d=document.querySelector(".desk").getBoundingClientRect();return [r.width,r.bottom,d.height,window.innerHeight];})()');
+    assert.ok(bounds[0]>=width-2 && bounds[1]<=bounds[3]+1 && bounds[2]>200);
+    assert.ok(await A.evaluate(home+'.getBoundingClientRect().width>=44'));
+    if(width===390){
+     await person(B,'Alessandro');
+     await send(A,'Mobile witness '+text);await B.until(has('Mobile witness '+text));
+     await A.evaluate('('+(()=>{
+      const input=document.querySelector('input[aria-label="Message"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Phone draft');
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+     }).toString()+')()');
+     const screenshot=await A.call('Page.captureScreenshot',{format:'png'});
+     await writeFile(join(report,'mobile-chat.png'),Buffer.from(screenshot.data,'base64'));
+     await A.evaluate(home+'.click()');await A.until(visible('.sidebar'));
+     await person(A,'Bruno');
+     await A.until('document.querySelector("input[aria-label=Message]").value==="Phone draft"');
+    }
+   }
+  }finally{
+   await A.call('Emulation.clearDeviceMetricsOverride');
+   await A.call('Emulation.setTouchEmulationEnabled',{enabled:false});
+  }
+ });
  await check('Sign-out does not terminate the other browser profile',async()=>{await A.evaluate(buttons('Sign out')+'.click()');await A.until('!!document.querySelector("input[name=password]")');await A2.until('document.body.innerText.includes("Signed in")');});
  }
 }catch(e){result.failure=e.message;console.error(e.message);if(!ws)console.error(logs);process.exitCode=1;}

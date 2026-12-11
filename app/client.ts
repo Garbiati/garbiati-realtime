@@ -78,6 +78,16 @@ function App(){
  const [chosenFiles,setChosenFiles]=useState<Record<string,File|undefined>>({});
  const [uploadError,setUploadError]=useState('');
  const [emojiOpen,setEmojiOpen]=useState(false);
+ const mobileTitle=useRef<HTMLHeadingElement|null>(null),mobileList=useRef<HTMLHeadingElement|null>(null);
+ const mobileMode=()=>matchMedia('(max-width: 700px), (max-width: 950px) and (pointer: coarse)').matches;
+ useEffect(()=>{
+  const viewport=window.visualViewport;
+  if(!viewport)return;
+  const resize=()=>{if(viewport.scale===1)document.documentElement.style.setProperty('--chat-viewport-height',viewport.height+'px');};
+  resize();viewport.addEventListener('resize',resize);
+  return()=>{viewport.removeEventListener('resize',resize);document.documentElement.style.removeProperty('--chat-viewport-height');};
+ },[]);
+ useEffect(()=>{if(selected&&mobileMode())mobileTitle.current?.focus({preventScroll:true});},[selected]);
  const [unread,setUnread]=useState<Record<string,string>>({});
  const unreadRef=useRef<Record<string,string>>({});
  const receivedIds=useRef(new Set<string>());
@@ -202,15 +212,22 @@ function App(){
    h('button',{type:'submit',disabled:loginBusy},loginBusy?(signup?'Creating account…':'Signing in…'):(signup?'Create account':'Sign in')),
    h('button',{type:'button',className:'quiet signup-link',disabled:loginBusy,onClick:switchForm},signup?'Back to sign in':'New here? Sign up')));
 
- return el('main','shell layout',
+ return el('main','shell layout'+(contact?' chat-open':''),
   el('aside','sidebar',
    el('div','sidebar-wordmark',el('span','wordmark-name','Garbiati'),el('span','wordmark-detail','Realtime')),
    h('nav',{className:'sidebar-nav','aria-label':'Chat navigation'},h('button',{type:'button',className:'home-link','aria-current':selected?undefined:'page',onClick:goHome},h(HomeIcon),el('span','home-label','Home'))),
+   h('h1',{className:'mobile-list-title',ref:mobileList,tabIndex:-1},'Conversations'),
    h('h2',{className:'section-heading'},'People'),
+   !online?h('p',{className:'mobile-home-alert',role:'status'},'Reconnecting…'):null,
+   !contact&&loading?h('p',{className:'mobile-home-alert',role:'status'},'Opening conversation…'):null,
+   !contact&&historyError?h('p',{className:'mobile-home-alert',role:'alert'},historyError):null,
+   !people.some(p=>p.id!==me.id&&p.online)?el('p','mobile-home-alert','No one is online yet.'):null,
   ...people.filter((p:Person)=>p.id!==me.id).map((p:Person)=>h('button',{key:p.id,type:'button',className:'person '+(contact?.id===p.id?'selected':''),disabled:!p.online&&contact?.id!==p.id&&!unread[p.id],onClick:()=>open(p)},badge(p.name),el('span','person-name',p.name,el('small','person-presence',el('i',p.online?'dot live':'dot'),p.online?'Online':'Offline')),unread[p.id]?el('span','unread-badge','New'):null)),
   el('div','identity',badge(me.name),el('span','person-name',me.name,el('small','muted',online?'Signed in':'Reconnecting')),h('button',{type:'button',className:'quiet',onClick:logout},'Sign out'))),
   el('section','conversation',
-    contact?el('header','chat-head',badge(contact.name),el('div','partner',h('h1',null,contact.name),el('small','muted','Private conversation')),el('span','presence',el('i',contact.online?'dot live':'dot'),contact.online?'Online':'Offline')):el('header','chat-head home-header'),
+    contact?el('header','chat-head',
+      h('button',{type:'button',className:'mobile-back quiet','aria-label':'Back to conversations',onClick:()=>{goHome();requestAnimationFrame(()=>mobileList.current?.focus({preventScroll:true}));}},'‹'),
+      badge(contact.name),el('div','partner',h('h1',{ref:mobileTitle,tabIndex:-1},contact.name),el('small','muted','Private conversation')),el('span','presence',el('i',contact.online?'dot live':'dot'),contact.online?'Online':'Offline')):el('header','chat-head home-header'),
     h('div',{className:'desk',ref:feed,onScroll:()=>{const pane=feed.current;if(pane&&pane.scrollTop<24&&pane.scrollHeight>pane.clientHeight+30&&cursor&&!busyOlder)void older();}},
       !online?h('div',{className:'alert',role:'status'},'Reconnecting… Your draft is kept.'):null,
       historyError?h('div',{className:'center',role:'alert'},historyError,id?h('button',{type:'button',onClick:()=>refresh(id)},'Try again'):null):null,
