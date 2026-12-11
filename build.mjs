@@ -1,0 +1,10 @@
+import {readFile,writeFile} from 'node:fs/promises';
+import {stripTypeScriptTypes} from 'node:module';
+import {createRequire} from 'node:module';
+const require=createRequire(import.meta.url);
+const root=new URL('./',import.meta.url);
+const paths={react:'react/cjs/react.production.js','react-dom':'react-dom/cjs/react-dom.production.js','react-dom/client':'react-dom/cjs/react-dom-client.production.js',scheduler:'scheduler/cjs/scheduler.production.js'};
+const tree=Object.fromEntries(Object.entries(paths).map(([k,v])=>[k,require.resolve(v.split('/')[0]).replace(/\/index\.js$/, '/'+v.slice(v.indexOf('/')+1))]));
+const js=await Promise.all(Object.entries(tree).map(async ([name,path])=>JSON.stringify(name)+':(module,exports,require)=>{\n'+await readFile(path,'utf8')+'\n}'));
+const src=stripTypeScriptTypes(await readFile(new URL('app/client.ts',root),'utf8'),{mode:'strip'}).replace('require("react-dom/client")','require("react-dom/client")');
+await writeFile(new URL('app/public/client.js',root),'(()=>{const modules={'+js.join(',')+'};const cache={};function require(name){if(cache[name])return cache[name].exports;const m=cache[name]={exports:{}};modules[name](m,m.exports,require);return m.exports;}\n'+src+'\n})();\n');

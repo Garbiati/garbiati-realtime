@@ -1,0 +1,13 @@
+{
+  "name": "@garbiati/server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "fastify": "5.6.2",
+    "socket.io": "4.8.1"
+  }
+}

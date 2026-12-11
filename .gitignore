@@ -1,0 +1,5 @@
+node_modules/
+app/public/client.js
+.local/
+.env
+test-results/

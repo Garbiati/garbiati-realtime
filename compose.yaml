@@ -1,0 +1,59 @@
+services:
+  db-secret:
+    image: postgres:17
+    entrypoint: [sh, -ec]
+    command:
+      - |
+        umask 077
+        if [ ! -s /run/demo-secret/password ]; then
+          tmp=$$(mktemp /run/demo-secret/.password.XXXXXX)
+          od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "$$tmp"
+          test "$$(wc -c < "$$tmp")" -eq 64
+          chown postgres:postgres "$$tmp"
+          chmod 0400 "$$tmp"
+          mv "$$tmp" /run/demo-secret/password
+        fi
+    volumes:
+      - db-secret:/run/demo-secret
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: garbiati
+      POSTGRES_DB: garbiati
+      POSTGRES_PASSWORD_FILE: /run/demo-secret/password
+    depends_on:
+      db-secret:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -h 127.0.0.1 -U garbiati -d garbiati]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+    volumes:
+      - data:/var/lib/postgresql/data
+      - db-secret:/run/demo-secret:ro
+  app:
+    build: .
+    environment:
+      PGHOST: db
+      PGUSER: garbiati
+      PGDATABASE: garbiati
+      APP_ORIGIN: http://localhost:4173
+      DEMO_CREDENTIALS: /app/.local/demo-accounts.json
+    depends_on:
+      db:
+        condition: service_healthy
+    command: [sh, -ec, 'export PGPASSWORD="$$(cat /run/demo-secret/password)"; node setup.ts; exec node server.ts']
+    healthcheck:
+      test: [CMD, node, -e, 'fetch("http://127.0.0.1:4173/api/health").then(async r => process.exit(r.ok && (await r.json()).ready ? 0 : 1)).catch(() => process.exit(1))']
+      interval: 2s
+      timeout: 4s
+      retries: 20
+    ports:
+      - '127.0.0.1:4173:4173'
+    volumes:
+      - ./.local:/app/.local
+      - db-secret:/run/demo-secret:ro
+volumes:
+  data:
+  db-secret:
