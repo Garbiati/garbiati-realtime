@@ -22,7 +22,6 @@ type Message=LiveMessage & {deliveryStatus?:DeliveryStatus};
 type Pending={id:string;text:string;state:string;file?:File};
 const attachmentLimit=5*1024*1024;
 const attachmentTypes=['image/jpeg','image/png','image/webp','application/pdf'];
-const emojis=['😀','😂','🙂','😍','👍','👏','❤️','🎉','🙌','🙏','👀','🔥','✅','💬','😅','🤔','😢','🚀'];
 type Conversation={id:string;person:Person};
 const {createElement:h,useEffect,useRef,useState}=require("react") as typeof import("react");
 const {createRoot}=require("react-dom/client") as typeof import("react-dom/client");
@@ -60,6 +59,68 @@ function ComposerIcon({kind}:{kind:'emoji'|'clip'}){
  return h('svg',{width:21,height:21,viewBox:'0 0 22 22',fill:'none','aria-hidden':true,stroke:'currentColor',strokeWidth:1.4,strokeLinecap:'round',strokeLinejoin:'round'},
   kind==='clip'?h('path',{d:'M15.6 6.4 8.7 13.3a2 2 0 0 0 2.8 2.8l7-7a3.3 3.3 0 0 0-4.7-4.7l-8 8a4.7 4.7 0 0 0 6.6 6.6l6.6-6.6'}):
   [h('circle',{key:'face',cx:11,cy:11,r:8}),h('path',{key:'smile',d:'M7.3 12.3a4 4 0 0 0 7.4 0'}),h('circle',{key:'l',cx:8.3,cy:8.5,r:.45}),h('circle',{key:'r',cx:13.7,cy:8.5,r:.45})]);
+}
+type EmojiCatalog=Record<string,[symbol:string,name:string][]>;
+const emojiPattern=(()=>{try{return new RegExp('^(?:\\p{RGI_Emoji})+$','v');}catch{return /^(?:\p{Emoji_Presentation}|\p{Emoji}\uFE0F)+$/u;}})();
+const tones=['','🏻','🏼','🏽','🏾','🏿'];
+const groupIcons=['😀','👋','🐾','🍽️','🌍','⚽','💡','💟','🏁'];
+let emojiCatalog:Promise<EmojiCatalog>|undefined;
+function loadEmojiCatalog(){
+ return emojiCatalog??=fetch('/assets/emoji-17.json').then(r=>{
+  if(!r.ok)throw new Error('Emoji catalog unavailable');
+  return r.json() as Promise<EmojiCatalog>;
+ }).catch(error=>{emojiCatalog=undefined;throw error;});
+}
+function emojiKey(value:string){return value.replace(/[🏻🏼🏽🏾🏿\uFE0F]/gu,'');}
+function EmojiPicker({insert}:{insert:(value:string)=>void}){
+ const [catalog,setCatalog]=useState<EmojiCatalog|null>(null),[query,setQuery]=useState(''),[group,setGroup]=useState('Smileys & Emotion'),[tone,setTone]=useState(''),[error,setError]=useState(false);
+ const [attempt,setAttempt]=useState(0);
+ useEffect(()=>{let current=true;void loadEmojiCatalog().then(data=>{if(current)setCatalog(data);},()=>{if(current)setError(true);});return()=>{current=false;};},[attempt]);
+ const groups=Object.keys(catalog??{}),search=query.trim().toLowerCase();
+ return h('section',{className:'emoji-picker','aria-label':'Emoji picker'},
+  el('div','emoji-header',h('strong',null,'Emojis'),
+   h('select',{'aria-label':'Skin tone',value:tone,onChange:(e:import('react').ChangeEvent<HTMLSelectElement>)=>setTone(e.currentTarget.value)},
+    ...tones.map((entry,i)=>h('option',{key:entry,value:entry},i?'✋'+entry+' '+['','Light','Medium-light','Medium','Medium-dark','Dark'][i]:'Skin tone')))),
+  h('input',{'aria-label':'Search emoji',placeholder:'Search emoji',autoFocus:true,value:query,
+   onKeyDown:(e:import('react').KeyboardEvent<HTMLInputElement>)=>{if(e.key==='Enter')e.preventDefault();},
+   onChange:(e:import('react').ChangeEvent<HTMLInputElement>)=>setQuery(e.currentTarget.value)}),
+  error?h('button',{type:'button',onClick:()=>{setError(false);setAttempt(n=>n+1);}},'Retry loading emojis'):null,
+  !error&&!catalog?h('p',{role:'status'},'Loading emojis…'):null,
+  groups.length?el('div','emoji-categories',...groups.map((g,i)=>h('button',{key:g,type:'button','aria-label':g,title:g,'aria-pressed':!search&&group===g,onClick:()=>{setQuery('');setGroup(g);}},groupIcons[i]))):null,
+  catalog?h(EmojiGrid,{key:search||group,catalog,group,search,tone,insert}):null);
+}
+function EmojiGrid({catalog,group,search,tone,insert}:{catalog:EmojiCatalog;group:string;search:string;tone:string;insert:(value:string)=>void}){
+ const sections=Object.entries(catalog).filter(([g])=>search||g===group).map(([g,entries])=>{
+  const selected=new Map<string,[string,string]>();
+  for(const [symbol,name] of entries){
+   const key=emojiKey(symbol),modifiers=symbol.match(/[🏻🏼🏽🏾🏿]/gu);
+   if(!modifiers) {if(!selected.has(key))selected.set(key,[symbol,name]);}
+   else if(tone&&modifiers.every(m=>m===tone))selected.set(key,[symbol,name]);
+  }
+  const candidates=search?entries.filter(([symbol,name])=>symbol===search||name.toLowerCase().includes(search)):Array.from(selected.values());
+  const matches=search?Array.from(new Map(candidates.map(([symbol,name])=>[name===search||symbol===search?symbol:emojiKey(symbol),symbol===search?[symbol,name] as [string,string]:selected.get(emojiKey(symbol))??[symbol,name] as [string,string]])).values()):candidates;
+  return [g,matches] as const;
+ }).filter(([,matches])=>matches.length);
+ return el('div','emoji-results',...(sections.length?sections.map(([name,matches])=>h('div',{key:name},
+  el('p','emoji-group',name),el('div','emoji-grid',...matches.map(([symbol,label])=>h('button',{key:symbol,type:'button','aria-label':'Insert '+symbol,title:label,onClick:()=>insert(symbol)},symbol))))):[h('p',{role:'status',key:'empty'},'No emojis found.')]));
+}
+function messageText(text:string){
+ return text?el('p',emojiPattern.test(text.replace(/\s/g,''))?'emoji-only':'bubble',text):null;
+}
+function MessageAttachment({url,name,mimeType}:{url:string;name:string;mimeType:string}){
+ const slot=useRef<HTMLDivElement|null>(null);
+ const [visible,setVisible]=useState(false),[failed,setFailed]=useState(false);
+ const image=['image/jpeg','image/png','image/webp'].includes(mimeType);
+ useEffect(()=>{
+  if(!image||!slot.current||!('IntersectionObserver' in window))return;
+  const observer=new IntersectionObserver(items=>{if(items.some(item=>item.isIntersecting)){setVisible(true);observer.disconnect();}});
+  observer.observe(slot.current);return()=>observer.disconnect();
+ },[image]);
+ if(!image||failed)return h('a',{className:'sent-file',href:url,download:name},h(ComposerIcon,{kind:'clip'}),el('span','file-name',name),el('small','muted','Download'));
+ return h('div',{className:'photo-card',ref:slot},
+  h('a',{className:'photo-preview',href:url+'?preview=1',target:'_blank',rel:'noopener','aria-label':'Open photo '+name},
+   visible?h('img',{src:url+'?preview=1',alt:name,width:224,height:126,decoding:'async',onError:()=>setFailed(true)}):null),
+  el('div','photo-meta',el('span','file-name',name),h('a',{className:'photo-download',href:url,download:name},'Download')));
 }
 async function uploadMessage(id:string,p:Pending):Promise<Message>{
  if(!p.file)throw new Error('Attachment missing');
@@ -217,13 +278,13 @@ function App(){
       loading?h('div',{className:'history-loading',role:'status'},'Loading messages…'):null,
       !id&&!historyError&&!loading?el('section','center home-card',el('p','home-eyebrow','Private chat'),h('h1',null,people.some(p=>p.id!==me.id&&p.online)?'Start a conversation':'No one is online'),el('p','muted',people.some(p=>p.id!==me.id&&p.online)?'Select someone who’s online in the People list.':'People will appear as online when they connect.')):null,
       id?el('div','timeline',cursor?h('button',{type:'button',className:'older quiet',onClick:older,disabled:busyOlder},busyOlder?'Loading…':'Load older messages'):null,
-        el('div','day','TODAY'),...((messages[id]||[]) as Message[]).map(m=>h('div',{key:m.id,className:'message '+(m.authorId===me.id?'out':''),'data-message-id':m.id},m.text?el('p','bubble',m.text):null,m.attachment?h('a',{className:'sent-file',href:'/api/conversations/'+id+'/attachments/'+m.id,download:m.attachment.name},h(ComposerIcon,{kind:'clip'}),el('span','file-name',m.attachment.name),el('small','muted','Download')):null,el('small','stamp',dt(m.createdAt)+(m.authorId===me.id?' · '+(m.deliveryStatus==='delivered'?'Delivered':'Saved · awaiting delivery'):'') ))),
-        ...((pending[id]||[]) as Pending[]).map(p=>h('div',{key:p.id,className:'message out pending'},p.text?el('p','bubble',p.text):null,p.file?el('div','sent-file',h(ComposerIcon,{kind:'clip'}),el('span','file-name',p.file.name)):null,el('small','stamp',p.state==='sending'?(p.file?'Uploading…':'Sending…'):p.state==='failed'?(p.file?'Couldn’t upload':'Couldn’t send'):'Send not confirmed'),p.state!=='sending'?h('button',{type:'button',className:'quiet',disabled:!online,onClick:()=>dispatch(id,p)},'Try again'):null)),
+        el('div','day','TODAY'),...((messages[id]||[]) as Message[]).map(m=>h('div',{key:m.id,className:'message '+(m.authorId===me.id?'out':''),'data-message-id':m.id},messageText(m.text),m.attachment?h(MessageAttachment,{key:m.id,url:'/api/conversations/'+id+'/attachments/'+m.id,name:m.attachment.name,mimeType:m.attachment.mimeType}):null,el('small','stamp',dt(m.createdAt)+(m.authorId===me.id?' · '+(m.deliveryStatus==='delivered'?'Delivered':'Saved · awaiting delivery'):'') ))),
+        ...((pending[id]||[]) as Pending[]).map(p=>h('div',{key:p.id,className:'message out pending'},messageText(p.text),p.file?el('div','sent-file',h(ComposerIcon,{kind:'clip'}),el('span','file-name',p.file.name)):null,el('small','stamp',p.state==='sending'?(p.file?'Uploading…':'Sending…'):p.state==='failed'?(p.file?'Couldn’t upload':'Couldn’t send'):'Send not confirmed'),p.state!=='sending'?h('button',{type:'button',className:'quiet',disabled:!online,onClick:()=>dispatch(id,p)},'Try again'):null)),
       h('div',{ref:bottom,'aria-hidden':true})):null),
     id?h('form',{className:'composer composer-polish',onSubmit:send,onKeyDown:(e:import('react').KeyboardEvent<HTMLFormElement>)=>{if(e.key==='Escape'&&emojiOpen){setEmojiOpen(false);draftInput.current?.focus();}}},
       uploadError?h('p',{role:'alert',className:'alert attachment-error'},uploadError):null,
       chosenFiles[id]?el('div','attachment-draft',h(ComposerIcon,{kind:'clip'}),el('span','file-name',chosenFiles[id]?.name),h('button',{type:'button',className:'quiet',onClick:()=>setChosenFiles(f=>({...f,[id]:undefined}))},'Remove')):null,
-      emojiOpen?el('div','emoji-picker',h('p',null,'Choose an emoji'),el('div','emoji-grid',...emojis.map(emoji=>h('button',{key:emoji,type:'button','aria-label':'Insert '+emoji,className:'quiet',onClick:()=>addEmoji(emoji)},emoji)))):null,
+      emojiOpen?h(EmojiPicker,{insert:addEmoji}):null,
       el('div','composer-tools',h('button',{type:'button',className:'quiet','aria-label':'Choose emoji','aria-expanded':emojiOpen,onClick:()=>setEmojiOpen(v=>!v)},h(ComposerIcon,{kind:'emoji'})),
         h('button',{type:'button',className:'quiet','aria-label':'Attach file',onClick:()=>fileInput.current?.click()},h(ComposerIcon,{kind:'clip'})),
         h('input',{type:'file',hidden:true,ref:fileInput,accept:attachmentTypes.join(','),onChange:chooseFile})),

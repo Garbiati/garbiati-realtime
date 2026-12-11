@@ -48,7 +48,7 @@ The demo uses real Fastify, Socket.IO and PostgreSQL 17. It uses the
 `psql` client shipped with PostgreSQL and actual bound values (extended query
 protocol) rather than adding a new database dependency without a decision.
 This local adapter is not a benchmark implementation. No public signup,
-groups, attachments, read receipts, deployment, or real-world load claims.
+groups, voice messages, read receipts, deployment, or real-world load claims.
 
 Compose creates a private random PostgreSQL password in a named volume; no
 manual .env is required. Unit tests: `npm test`.
@@ -90,3 +90,7 @@ recording or calls are included.
 Use **Home** above the People list to close a conversation without signing out
 or discarding a draft. For the manual sound check, leave the receiving profile
 on Home after clicking in the app, then switch to the other profile and send.
+
+### Emoji and inline photos
+
+The picker uses native glyphs and [Unicode Emoji 17.0 test data](https://www.unicode.org/Public/17.0.0/emoji/emoji-test.txt), with names and groups from the fully-qualified entries. See the [Unicode license](app/public/assets/emoji-license.txt). Photos appear in a fixed-size preview fetched only when visible. This reuses the stored original, not a separately compressed thumbnail. The original download is still available for conversation participants; PDFs are downloads only.

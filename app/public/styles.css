@@ -39,3 +39,24 @@
 @media(max-width:700px){.sidebar-wordmark{padding-left:4px}.wordmark-name{font-size:20px}.wordmark-detail{font-size:9px;letter-spacing:.2em}.home-card{padding:18px}.home-card h1{font-size:22px}}
 .desk:has(.home-card):not(:has(.alert)){display:grid;place-items:center;padding-bottom:92px}
 .desk:has(.home-card):not(:has(.alert)) .home-card{margin:0}
+
+/* Emoji and photo states retain the existing bronze and charcoal palette. */
+.emoji-picker{width:min(412px,calc(100% - 32px));display:grid;gap:9px;max-height:min(368px,64dvh)}
+.emoji-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.emoji-header select{color:var(--gold);background:var(--ink);border:1px solid var(--edge);min-height:30px;max-width:50%;font:inherit}
+.emoji-picker input{width:100%;min-height:36px}
+.emoji-categories{display:flex;overflow-x:auto;border-bottom:1px solid var(--edge);gap:2px}
+.emoji-categories button,.emoji-grid button{background:transparent;border:1px solid transparent;color:inherit}
+.emoji-categories button{flex:1 0 32px;padding:0;min-height:34px}
+.emoji-categories button[aria-pressed=true]{border-bottom-color:var(--gold);background:#382e25}
+.emoji-results{overflow:auto;min-height:80px}
+.emoji-group{color:var(--gold);font-size:12px;padding-top:3px}
+.emoji-grid{grid-template-columns:repeat(auto-fill,minmax(35px,1fr));gap:2px}
+.emoji-grid button{font-size:23px;min-height:40px}
+.emoji-only{font-size:clamp(30px,5vw,48px);line-height:1.15;white-space:pre-wrap;overflow-wrap:anywhere}
+.out .emoji-only{justify-self:end}
+.photo-card{width:min(100%,248px);padding:10px;background:#22232a;border:1px solid #65594c;border-radius:2px;display:grid;gap:8px}
+.photo-preview{display:block;aspect-ratio:16/9;overflow:hidden;background:#191b20}
+.photo-preview img{display:block;width:100%;height:100%;object-fit:cover}
+.photo-meta{font-size:11px;color:var(--muted);display:flex;justify-content:space-between;align-items:center;gap:10px}
+.photo-download{color:var(--gold);flex:none}

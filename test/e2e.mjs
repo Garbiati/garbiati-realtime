@@ -183,10 +183,26 @@ try{
  await check('Emoji picker inserts into the draft without sending',async()=>{
   await A.evaluate('document.querySelector('+JSON.stringify('button[aria-label="Choose emoji"]')+').click()');
   await A.until('!!document.querySelector(".emoji-picker")');
-  await A.evaluate('document.querySelector(".emoji-picker button").click()');
+  await A.until('!!document.querySelector(".emoji-grid button")');
+  await A.evaluate('document.querySelector(".emoji-grid button").click()');
   await A.until('document.querySelector("input[aria-label=Message]").value==="😀"');
-  assert.equal(await B.evaluate(has('😀')),false);
-  await send(A,'😀');await B.until(has('😀'));
+  const emojiOnly='Array.from(document.querySelectorAll(".emoji-only")).some(x=>x.textContent==="😀")';
+  assert.equal(await B.evaluate(emojiOnly),false);
+  await send(A,'😀');await B.until(emojiOnly);
+  for(const [value,selector] of [['👨‍👩‍👧‍👦','.emoji-only'],['🙌🏿','.emoji-only'],['🇧🇷','.emoji-only'],['1️⃣','.emoji-only'],['1','.bubble'],['Launch 🚀','.bubble']]){
+   await send(A,value);
+   await B.until('Array.from(document.querySelectorAll('+JSON.stringify(selector)+')).some(n=>n.textContent==='+JSON.stringify(value)+')');
+  }
+  await A.evaluate('document.querySelector('+JSON.stringify('button[aria-label="Choose emoji"]')+').click()');
+  await A.until('!!document.querySelector(".emoji-grid button")');
+  await A.evaluate('('+(()=>{
+   const input=document.querySelector('input[aria-label="Search emoji"]');
+   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'rocket');
+   input.dispatchEvent(new Event('input',{bubbles:true}));
+  }).toString()+')()');
+  await A.until('document.querySelector(".emoji-grid button")?.textContent==="🚀"');
+  await A.evaluate('document.querySelector(".emoji-grid button").click()');
+  await A.until('document.querySelector("input[aria-label=Message]").value==="🚀"');
  });
  await check('Home closes the conversation, stays signed in and keeps the draft',async()=>{
   await person(A,'Bruno');
@@ -246,6 +262,30 @@ try{
   assert.equal(await B.evaluate('fetch('+JSON.stringify(path)+').then(r=>r.text())'),bytes.toString());
   assert.equal(await C.evaluate('fetch('+JSON.stringify(path)+').then(r=>r.status)'),404);
   await B.call('Page.reload');await person(B,'Alessandro');await B.until('!!('+link+')');
+ });
+ await check('Photo renders inline at a fixed size and stays private',async()=>{
+  await Promise.all([person(A,'Bruno'),person(B,'Alessandro')]);
+  const file=join(profile,'test-photo.png');
+  const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2kAAAAASUVORK5CYII=','base64');
+  await writeFile(file,bytes);
+  const root=(await A.call('DOM.getDocument')).root.nodeId;
+  const {nodeId}=await A.call('DOM.querySelector',{nodeId:root,selector:'input[type=file]'});
+  await A.call('DOM.setFileInputFiles',{nodeId,files:[file]});
+  await A.until('document.querySelector(".attachment-draft")?.textContent.includes("test-photo.png")');
+  await send(A,'Photo '+text);
+  const image='document.querySelector(".photo-preview img")';
+  await B.until('!!document.querySelector(".photo-preview")');
+  await B.evaluate('document.querySelector(".photo-preview").scrollIntoView({block:"center"})');
+  await B.until(image+'?.naturalWidth===1');
+  const src=await B.evaluate(image+'.getAttribute("src")');
+  assert.equal(await B.evaluate(image+'.getAttribute("width")'),'224');
+  assert.equal(await B.evaluate(image+'.getAttribute("height")'),'126');
+  assert.equal(await B.evaluate('fetch('+JSON.stringify(src)+').then(r=>r.headers.get("content-type"))'),'image/png');
+  assert.equal(await C.evaluate('fetch('+JSON.stringify(src)+').then(r=>r.status)'),404);
+  assert.equal(await B.evaluate('fetch('+JSON.stringify(src)+',{credentials:"omit"}).then(r=>r.status)'),401);
+  const pdf=await B.evaluate('document.querySelector("a.sent-file")?.getAttribute("href")');
+  assert.ok(pdf);
+  assert.equal(await B.evaluate('fetch('+JSON.stringify(pdf+'?preview=1')+').then(r=>r.status)'),404);
  });
  await check('Sign-out does not terminate the other browser profile',async()=>{await A.evaluate(buttons('Sign out')+'.click()');await A.until('!!document.querySelector("input[name=password]")');await A2.until('document.body.innerText.includes("Signed in")');});
  }
