@@ -10,7 +10,8 @@ import {setTimeout as sleep} from 'node:timers/promises';
 const origin=process.env.APP_ORIGIN||'http://localhost:4173';
 const report=process.env.TEST_RESULTS||'test-results';
 await mkdir(report,{recursive:true});
-const creds=JSON.parse(await readFile(resolve(process.env.DEMO_CREDENTIALS||'.local/demo-accounts.json'),'utf8'));
+const signupOnly=process.argv.includes('--signup-only');
+const creds=signupOnly?null:JSON.parse(await readFile(resolve(process.env.DEMO_CREDENTIALS||'.local/demo-accounts.json'),'utf8'));
 const profile=await mkdtemp(join(tmpdir(),'garbiati-chrome-'));
 const macChrome='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const chrome=spawn(process.env.CHROMIUM_BIN||(process.platform==='darwin'&&existsSync(macChrome)?macChrome:'chromium'),['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-first-run','--disable-background-networking','--remote-debugging-port=0','--remote-debugging-address=127.0.0.1','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe']});
@@ -19,7 +20,7 @@ let ws;let browser;const result={origin,checks:[],failure:null};
 function check(name,fn){return Promise.resolve().then(fn).then(v=>{result.checks.push({name,status:'passed'});console.log('PASS',name);return v;},e=>{result.checks.push({name,status:'failed'});throw e;});}
 async function poll(fn,ms=10000){const finish=Date.now()+ms;let last;while(Date.now()<finish){try{const r=await fn();if(r)return r;}catch(e){last=e;}await sleep(75);}throw Error('Timed out'+(last?': '+last.message:''));}
 try{
- const file=await poll(()=>readFile(join(profile,'DevToolsActivePort'),'utf8'),12000);
+ const file=await poll(()=>readFile(join(profile,'DevToolsActivePort'),'utf8'),45000);
  const [port,path]=file.trim().split('\n');ws=new WebSocket('ws://127.0.0.1:'+port+path);
  await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});let seq=0;const pending=new Map();const listeners=new Map();
  ws.onmessage=e=>{const m=JSON.parse(e.data);if(!m.id){listeners.get(m.sessionId+' '+m.method)?.(m.params);return;}const p=pending.get(m.id);if(!p)return;pending.delete(m.id);m.error?p[1](Error(m.error.message)):p[0](m.result);};
@@ -30,6 +31,77 @@ try{
   async function until(str){try{return await poll(()=>evaluate(str));}catch(e){let peek='';try{peek=(await evaluate('document.body?.innerText || ""')).slice(0,550);}catch{}throw Error(str+' — '+e.message+'; screen: '+peek);}}
   const on=(event,handler)=>{const key=sessionId+' '+event;if(handler)listeners.set(key,handler);else listeners.delete(key);};
   return {evaluate,until,call,browserContextId,on};}
+ if(signupOnly){
+  const page=await open();
+  const name='Signup '+Date.now().toString(36), password='123456';
+  const form=(field,value,tab=page)=>tab.evaluate('('+((n,v)=>{
+   const input=document.querySelector('input[name="'+n+'"]');
+   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,v);
+   input.dispatchEvent(new Event('input',{bubbles:true}));
+  }).toString()+')('+JSON.stringify(field)+','+JSON.stringify(value)+')');
+  const flip=(field)=>page.evaluate('document.querySelector('+JSON.stringify('button[data-password-field="'+field+'"]')+').click()');
+  const read=async()=>await page.evaluate('Array.from(document.querySelectorAll("input[name=password], input[name=confirmPassword]")).map(x=>[x.type,x.value])');
+  const submit=()=>page.evaluate('document.querySelector(".login-card button[type=submit]").click()');
+  const alert=(value)=>page.until('document.querySelector("[role=alert]")?.textContent.includes('+JSON.stringify(value)+')');
+  await check('Signup form starts with both password fields hidden',async()=>{
+   await page.until('!!document.querySelector("button.signup-link")');
+   await page.evaluate('document.querySelector("button.signup-link").click()');
+   await page.until('!!document.querySelector("input[name=confirmPassword]")');
+   await form('username',name);await form('password',password);await form('confirmPassword',password);
+   assert.deepEqual(await read(),[['password',password],['password',password]]);
+  });
+  await check('Password controls are independent and preserve the input',async()=>{
+   await flip('password');assert.deepEqual(await read(),[['text',password],['password',password]]);
+   await flip('confirmPassword');assert.deepEqual(await read(),[['text',password],['text',password]]);
+   await flip('password');assert.deepEqual(await read(),[['password',password],['text',password]]);
+   await flip('confirmPassword');assert.deepEqual(await read(),[['password',password],['password',password]]);
+  });
+  await check('Short password and mismatched confirmation leave the visitor signed out',async()=>{
+   await form('password','12345');await form('confirmPassword','12345');await submit();await alert('at least 6');
+   await form('password',password);await form('confirmPassword','123457');await submit();await alert('Passwords do not match');
+   assert.equal(await page.evaluate('fetch("/api/session").then(r=>r.status)'),401);
+   assert.deepEqual(await read(),[['password',password],['password','123457']]);
+  });
+  await check('A six-character numeric password registers and immediately opens the chat',async()=>{
+   await form('confirmPassword',password);await submit();
+   await page.until('document.querySelector(".identity")?.textContent.includes('+JSON.stringify(name)+')');
+   await page.until('document.querySelector(".identity")?.textContent.includes("Signed in")');
+   assert.equal(await page.evaluate('fetch("/api/session").then(r=>r.status)'),200);
+  });
+  await check('Wrong password gives a generic login error; the registered password signs in',async()=>{
+   await page.evaluate('Array.from(document.querySelectorAll("button")).find(x=>x.textContent==="Sign out").click()');
+   await page.until('!!document.querySelector("input[name=username]")');
+   await form('username',name);await form('password','wrong1');await submit();await alert('Invalid username or password');
+   await form('password',password);await submit();
+   await page.until('document.querySelector(".identity")?.textContent.includes('+JSON.stringify(name)+')');
+  });
+  await check('New accounts can see each other and exchange private messages',async()=>{
+   const peer=await open();
+   await peer.until('!!document.querySelector("button.signup-link")');
+   await peer.evaluate('document.querySelector("button.signup-link").click()');
+   await peer.until('!!document.querySelector("input[name=confirmPassword]")');
+   await form('username',name,peer);await form('password',password,peer);await form('confirmPassword',password,peer);
+   await peer.evaluate('document.querySelector(".login-card button[type=submit]").click()');
+   await peer.until('document.querySelector("[role=alert]")?.textContent.includes("already taken")');
+   const peerName=name+' Peer';await form('username',peerName,peer);
+   await peer.evaluate('document.querySelector(".login-card button[type=submit]").click()');
+   await peer.until('document.querySelector(".identity")?.textContent.includes("Signed in")');
+   const button='Array.from(document.querySelectorAll(".person")).find(x=>x.textContent.includes('+JSON.stringify(peerName+'Online')+'))';
+   await page.until('!!('+button+')');await page.evaluate(button+'.click()');
+   await page.until('!!document.querySelector("input[aria-label=Message]")');
+   const message='Hello from a new local account';
+   await page.evaluate('('+((value)=>{
+    const input=document.querySelector('input[aria-label=Message]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+   }).toString()+')('+JSON.stringify(message)+')');
+   await page.until('document.querySelector(".composer button")?.disabled===false');
+   await page.evaluate('document.querySelector(".composer button").click()');
+   const replyButton='Array.from(document.querySelectorAll(".person")).find(x=>x.textContent.includes('+JSON.stringify(name+'Online')+'))';
+   await peer.until('!!('+replyButton+')');await peer.evaluate(replyButton+'.click()');
+   await peer.until('Array.from(document.querySelectorAll(".bubble")).some(x=>x.textContent==='+JSON.stringify(message)+')');
+  });
+ }else{
  const [A,B,A2,C]=await check('Four isolated browser sessions',()=>Promise.all(Array.from({length:4},()=>open())));
  async function sign(page,name,password=creds[name]){await page.until('!!document.querySelector("form input[name=password]")');await page.evaluate('('+((u,p)=>{
    function edit(n,value){const input=document.querySelector(n);Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));}
@@ -109,5 +181,6 @@ try{
  });
  await person(A,'Bruno');
  await check('Sign-out does not terminate the other browser profile',async()=>{await A.evaluate(buttons('Sign out')+'.click()');await A.until('!!document.querySelector("input[name=password]")');await A2.until('document.body.innerText.includes("Signed in")');});
+ }
 }catch(e){result.failure=e.message;console.error(e.message);if(!ws)console.error(logs);process.exitCode=1;}
-finally{await writeFile(join(report,'browser-report.json'),JSON.stringify(result,null,2)+'\n');try{await browser?.('Browser.close');}catch{}ws?.close();chrome.kill();await rm(profile,{force:true,recursive:true}).catch(()=>{});}
+finally{await writeFile(join(report,signupOnly?'signup-report.json':'browser-report.json'),JSON.stringify(result,null,2)+'\n');try{await browser?.('Browser.close');}catch{}ws?.close();chrome.kill();await rm(profile,{force:true,recursive:true}).catch(()=>{});}
