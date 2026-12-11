@@ -34,12 +34,39 @@ services:
       - db-secret:/run/demo-secret:ro
   app:
     build: .
+    develop:
+      watch:
+        - path: ./app
+          action: rebuild
+        - path: ./backend
+          action: rebuild
+        - path: ./shared
+          action: rebuild
+        - path: ./sql
+          action: rebuild
+        - path: ./package.json
+          action: rebuild
+        - path: ./package-lock.json
+          action: rebuild
+        - path: ./tsconfig.json
+          action: rebuild
+        - path: ./Dockerfile
+          action: rebuild
+        - path: ./build.mjs
+          action: rebuild
+        - path: ./auth.ts
+          action: rebuild
+        - path: ./db.ts
+          action: rebuild
+        - path: ./server.ts
+          action: rebuild
+        - path: ./setup.ts
+          action: rebuild
     environment:
       PGHOST: db
       PGUSER: garbiati
       PGDATABASE: garbiati
       APP_ORIGIN: http://localhost:4173
-      DEMO_CREDENTIALS: /app/.local/demo-accounts.json
     depends_on:
       db:
         condition: service_healthy
@@ -48,17 +75,7 @@ services:
       - -ec
       - |
         export PGPASSWORD="$$(cat /run/demo-secret/password)"
-        test ! -L "$$DEMO_CREDENTIALS"
         node setup.ts
-        # Preserve host access without making generated credentials world-readable.
-        owner=$$(stat -c '%u:%g' /run/project-compose.yaml)
-        for path in /app/.local "$$DEMO_CREDENTIALS"; do
-          if [ "$$(stat -c '%u:%g' "$$path")" != "$$owner" ]; then
-            chown "$$owner" "$$path"
-          fi
-        done
-        chmod 0700 /app/.local
-        chmod 0600 "$$DEMO_CREDENTIALS"
         exec node server.ts
     healthcheck:
       test: [CMD, node, -e, 'fetch("http://127.0.0.1:4173/api/health").then(async r => process.exit(r.ok && (await r.json()).ready ? 0 : 1)).catch(() => process.exit(1))']
@@ -68,8 +85,6 @@ services:
     ports:
       - '127.0.0.1:4173:4173'
     volumes:
-      - ./.local:/app/.local
-      - ./compose.yaml:/run/project-compose.yaml:ro
       - db-secret:/run/demo-secret:ro
 volumes:
   data:
