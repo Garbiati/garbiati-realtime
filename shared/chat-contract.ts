@@ -1,12 +1,15 @@
 export type Account = { id: string; name: string };
 export type Presence = Account & { online: boolean };
 export type DeliveryStatus = 'saved' | 'delivered';
+export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+export type Attachment = { name: string; mimeType: string; size: number };
 export type LiveMessage = {
   id: string;
   conversationId: string;
   authorId: string;
   text: string;
   createdAt: string;
+  attachment?: Attachment | null;
 };
 export type StoredMessage = LiveMessage & { deliveryStatus: DeliveryStatus };
 export type SendMessage = { conversationId: string; sendId: string; text: string };
