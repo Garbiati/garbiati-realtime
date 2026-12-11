@@ -12,6 +12,8 @@ function cursor(s:unknown):[string,string]|null{if(typeof s!=='string'||s.length
 export async function authorize(id:unknown,user:string){if(!uuid(id))return null;return query<Conversation|null>("select row_to_json(c) from (select id,a,b from conversations where id="+arg(1)+"::uuid and "+arg(2)+"::uuid in (a,b)) c",id,user);}
 export const msgCols="id,conversation_id as \"conversationId\",author_id as \"authorId\",body as text,created_at as \"createdAt\",case when delivered_at is not null then 'delivered' else 'saved' end as \"deliveryStatus\"";
 
+export const attachmentColumn="(select json_build_object('name',ma.file_name,'mimeType',ma.mime_type,'size',octet_length(ma.file_bytes)) from message_attachments ma where ma.message_id=m.id) as attachment";
+
 export function registerConversations(web:FastifyInstance,all:Person[]) {
 web.get<{Querystring:CursorQuery}>('/api/conversations',async(req,reply)=>{
  const s=await session(req.headers.cookie);if(!s)return fail(reply,401,'Sign in again');
@@ -29,7 +31,7 @@ web.post<{Body:Input}>('/api/conversations/direct',async(req,reply)=>{
 web.get<{Params:{id:string};Querystring:CursorQuery}>('/api/conversations/:id/messages',async(req,reply)=>{
  const s=await session(req.headers.cookie);if(!s)return fail(reply,401,'Sign in again');if(!await authorize(req.params.id,s.id))return fail(reply,404,'Conversation not found');
  const raw=req.query.cursor,c=raw?cursor(raw):null;if(raw&&!c)return fail(reply,400,'Request failed');
- const out=await query<Message[]>("select coalesce(json_agg(row_to_json(m)),'[]') from (select "+msgCols+" from messages where conversation_id="+arg(1)+"::uuid"+(c?" and (created_at,id)<("+arg(2)+"::timestamptz,"+arg(3)+"::uuid)":"")+" order by created_at desc,id desc limit "+(c?31:11)+") m",req.params.id,...(c||[]));
+ const out=await query<Message[]>("select coalesce(json_agg(row_to_json(m)),'[]') from (select "+msgCols+", "+attachmentColumn+" from messages m where conversation_id="+arg(1)+"::uuid"+(c?" and (created_at,id)<("+arg(2)+"::timestamptz,"+arg(3)+"::uuid)":"")+" order by created_at desc,id desc limit "+(c?31:11)+") m",req.params.id,...(c||[]));
  const more=out.length>(c?30:10);if(more)out.pop();const oldest=out.at(-1);return {messages:out.reverse(),nextCursor:more&&oldest?encCursor(oldest.createdAt,oldest.id):null};
 });
 }

@@ -26,7 +26,7 @@ try{
  ws.onmessage=e=>{const m=JSON.parse(e.data);if(!m.id){listeners.get(m.sessionId+' '+m.method)?.(m.params);return;}const p=pending.get(m.id);if(!p)return;pending.delete(m.id);m.error?p[1](Error(m.error.message)):p[0](m.result);};
  browser=(method,params={},sessionId)=>new Promise((r,j)=>{const id=++seq;pending.set(id,[r,j]);ws.send(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})}));});
  async function open(useContext,at=origin){const browserContextId=useContext||(await browser('Target.createBrowserContext')).browserContextId;const {targetId}=await browser('Target.createTarget',{url:'about:blank',browserContextId});const {sessionId}=await browser('Target.attachToTarget',{targetId,flatten:true});const call=(m,p)=>browser(m,p,sessionId);
-  await call('Page.enable');await call('Emulation.setDeviceMetricsOverride',{width:1184,height:748,deviceScaleFactor:1,mobile:false});await call('Page.navigate',{url:at});
+  await call('Page.enable');await call('Page.addScriptToEvaluateOnNewDocument',{source:'window.chimeStarts=0; if(window.OscillatorNode){const prior=OscillatorNode.prototype.start; OscillatorNode.prototype.start=function(...args){window.chimeStarts++;return prior.apply(this,args);};}'});await call('Emulation.setDeviceMetricsOverride',{width:1184,height:748,deviceScaleFactor:1,mobile:false});await call('Page.navigate',{url:at});
   const evaluate=async expression=>{const r=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true,userGesture:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result?.value;};
   async function until(str){try{return await poll(()=>evaluate(str));}catch(e){let peek='';try{peek=(await evaluate('document.body?.innerText || ""')).slice(0,550);}catch{}throw Error(str+' — '+e.message+'; screen: '+peek);}}
   const on=(event,handler)=>{const key=sessionId+' '+event;if(handler)listeners.set(key,handler);else listeners.delete(key);};
@@ -95,8 +95,8 @@ try{
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);
     input.dispatchEvent(new Event('input',{bubbles:true}));
    }).toString()+')('+JSON.stringify(message)+')');
-   await page.until('document.querySelector(".composer button")?.disabled===false');
-   await page.evaluate('document.querySelector(".composer button").click()');
+   await page.until('document.querySelector(".composer button[type=submit]")?.disabled===false');
+   await page.evaluate('document.querySelector(".composer button[type=submit]").click()');
    const replyButton='Array.from(document.querySelectorAll(".person")).find(x=>x.textContent.includes('+JSON.stringify(name+'Online')+'))';
    await peer.until('!!('+replyButton+')');await peer.evaluate(replyButton+'.click()');
    await peer.until('Array.from(document.querySelectorAll(".bubble")).some(x=>x.textContent==='+JSON.stringify(message)+')');
@@ -109,7 +109,7 @@ try{
  }).toString()+')('+JSON.stringify(name)+','+JSON.stringify(password)+')');}
  function buttons(label){return 'Array.from(document.querySelectorAll("button")).find(x=>x.textContent.includes('+JSON.stringify(label)+'))';}
  async function person(page,name){const find=buttons(name+'Online');await page.until('!!('+find+')');await page.evaluate(find+'.click()');await page.until('document.querySelector(".partner h1")?.textContent==='+JSON.stringify(name));await page.until('!!document.querySelector("input[aria-label=Message]")');}
- async function send(page,value){await page.evaluate('('+((p)=>{const i=document.querySelector('input[aria-label=Message]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,p);i.dispatchEvent(new Event('input',{bubbles:true}));}).toString()+')('+JSON.stringify(value)+')');const btn='document.querySelector(".composer button")';await page.until(btn+'?.disabled===false');await page.evaluate(btn+'.click()');}
+ async function send(page,value){await page.evaluate('('+((p)=>{const i=document.querySelector('input[aria-label=Message]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,p);i.dispatchEvent(new Event('input',{bubbles:true}));}).toString()+')('+JSON.stringify(value)+')');const btn='document.querySelector(".composer button[type=submit]")';await page.until(btn+'?.disabled===false');await page.evaluate(btn+'.click()');}
  const has=(txt)=>'Array.from(document.querySelectorAll(".bubble")).some(x=>x.textContent==='+JSON.stringify(txt)+')';
  const once=(txt)=>'Array.from(document.querySelectorAll(".bubble")).filter(x=>x.textContent==='+JSON.stringify(txt)+').length===1';
  await check('Invalid sign-in does not disclose the account',async()=>{await sign(C,'someone-not-a-fixture','wrong');await C.until('document.body.innerText.includes("Invalid username or password")');});
@@ -140,10 +140,10 @@ try{
   await A.evaluate('('+((p)=>{const i=document.querySelector('input[aria-label=Message]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,p);i.dispatchEvent(new Event('input',{bubbles:true}));}).toString()+')('+JSON.stringify(saved)+')');
   const network={latency:0,downloadThroughput:-1,uploadThroughput:-1};
   await A.call('Network.enable');await A.call('Network.emulateNetworkConditions',{offline:true,...network});
-  await A.until('document.querySelector(".composer button")?.disabled===true');
+  await A.until('document.querySelector(".composer button[type=submit]")?.disabled===true');
   assert.equal(await A.evaluate('document.querySelector("input[aria-label=Message]").value'),saved);
   await A.call('Network.emulateNetworkConditions',{offline:false,...network});
-  await A.until('document.querySelector(".composer button")?.disabled===false');
+  await A.until('document.querySelector(".composer button[type=submit]")?.disabled===false');
   assert.equal(await B.evaluate(has(saved)),false);
   assert.equal(await A.evaluate('document.querySelector("input[aria-label=Message]").value'),saved);
  });
@@ -180,6 +180,53 @@ try{
   }finally{await new Promise(r=>fixture.close(r));}
  });
  await person(A,'Bruno');
+ await check('Emoji picker inserts into the draft without sending',async()=>{
+  await A.evaluate('document.querySelector('+JSON.stringify('button[aria-label="Choose emoji"]')+').click()');
+  await A.until('!!document.querySelector(".emoji-picker")');
+  await A.evaluate('document.querySelector(".emoji-picker button").click()');
+  await A.until('document.querySelector("input[aria-label=Message]").value==="😀"');
+  assert.equal(await B.evaluate(has('😀')),false);
+  await send(A,'😀');await B.until(has('😀'));
+ });
+ await check('One unread cue for an inactive chat, silence on repeat, clear on open',async()=>{
+  await A.call('Emulation.setFocusEmulationEnabled',{enabled:true});
+  await A.call('Input.dispatchMouseEvent',{type:'mousePressed',x:420,y:120,button:'left',clickCount:1});
+  await A.call('Input.dispatchMouseEvent',{type:'mouseReleased',x:420,y:120,button:'left',clickCount:1});
+  await person(C,'Alessandro');
+  const badge='Array.from(document.querySelectorAll(".person")).some(x=>x.textContent.includes("Cristiano")&&!!x.querySelector(".unread-badge"))';
+  const count=await A.evaluate('window.chimeStarts');
+  await send(C,'First unread '+text);await A.until(badge);await A.until('window.chimeStarts==='+String(count+1));
+  await A2.until(badge);
+  await send(C,'Second unread '+text);await sleep(250);assert.equal(await A.evaluate('window.chimeStarts'),count+1);
+  await person(A,'Cristiano');await A.until('!('+badge+')');
+  await send(C,'Already open '+text);await A.until(has('Already open '+text));assert.equal(await A.evaluate('window.chimeStarts'),count+1);
+  await person(A,'Bruno');await send(C,'Unread again '+text);await A.until('window.chimeStarts==='+String(count+2));
+  await A.call('Emulation.setFocusEmulationEnabled',{enabled:false});
+ });
+ await check('Private attachment persists and downloads only for a participant',async()=>{
+  await Promise.all([person(A,'Bruno'),person(B,'Alessandro')]);
+  const file=join(profile,'test-notes.pdf');const bytes=Buffer.from('%PDF-1.4\n% Synthetic local test\n%%EOF\n');
+  await writeFile(file,bytes);
+  await A.call('DOM.enable');const root=(await A.call('DOM.getDocument')).root.nodeId;
+  const {nodeId}=await A.call('DOM.querySelector',{nodeId:root,selector:'input[type=file]'});
+  await A.call('DOM.setFileInputFiles',{nodeId,files:[file]});
+  await A.until('document.querySelector(".attachment-draft")?.textContent.includes("test-notes.pdf")');
+  await A.call('Fetch.enable',{patterns:[{urlPattern:'*/attachments',requestStage:'Request'}]});
+  const failure=new Promise((resolve,reject)=>A.on('Fetch.requestPaused',(event)=>{
+   void A.call('Fetch.failRequest',{requestId:event.requestId,errorReason:'Failed'}).then(resolve,reject);
+  }));
+  await A.evaluate('document.querySelector(".composer button[type=submit]").click()');
+  await failure;await A.call('Fetch.disable');A.on('Fetch.requestPaused',null);
+  await A.until('document.querySelector(".pending")?.textContent.includes("Couldn’t upload")');
+  await A.until('document.querySelector(".pending")?.textContent.includes("test-notes.pdf")');
+  await A.evaluate('document.querySelector(".pending button").click()');
+  const link='Array.from(document.querySelectorAll("a.sent-file")).find(x=>x.textContent.includes("test-notes.pdf"))';
+  await B.until('!!('+link+')');
+  const path=await B.evaluate('('+link+').getAttribute("href")');
+  assert.equal(await B.evaluate('fetch('+JSON.stringify(path)+').then(r=>r.text())'),bytes.toString());
+  assert.equal(await C.evaluate('fetch('+JSON.stringify(path)+').then(r=>r.status)'),404);
+  await B.call('Page.reload');await person(B,'Alessandro');await B.until('!!('+link+')');
+ });
  await check('Sign-out does not terminate the other browser profile',async()=>{await A.evaluate(buttons('Sign out')+'.click()');await A.until('!!document.querySelector("input[name=password]")');await A2.until('document.body.innerText.includes("Signed in")');});
  }
 }catch(e){result.failure=e.message;console.error(e.message);if(!ws)console.error(logs);process.exitCode=1;}

@@ -72,3 +72,17 @@ volumes other than those it created. Reports in `test-results` contain no passwo
 - `test/e2e.mjs` and `test/regression-local.mjs`: browser and persistence evidence.
   `npm run typecheck`, `npm run lint` and the checks under `.github/workflows`
   are required for promotion; the checked-in workflow does not itself enable branch protection.
+
+## Composer polish
+
+The emoji picker inserts a character in the draft without sending. The paperclip
+accepts one JPG, PNG, WebP or PDF up to 5 MiB. Files use private HTTP upload and
+download; the live event carries message metadata, not the file. Only conversation
+participants can download. An unsuccessful upload keeps the message and file
+available for retry; the same send ID will not create a duplicate.
+
+The first incoming live message outside the open conversation shows a New badge.
+It may play a chime in a focused, visible window after an interaction allows sound.
+More messages in that conversation are silent until it is opened. Badges are
+local to the app session; this is not push delivery or a read receipt. No audio
+recording or calls are included.
