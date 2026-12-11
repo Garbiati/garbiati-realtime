@@ -62,13 +62,16 @@ export function registerAttachments(web: FastifyInstance, publish: (m: Message, 
     return { message };
   });
   web.get<{ Params: { id: string; messageId: string } }>('/api/conversations/:id/attachments/:messageId',async(req,reply)=>{
+    const inline=(req.query as { preview?: string }).preview==='1';
     const user=await session(req.headers.cookie);
     if(!user)return fail(reply,401,'Sign in again');
     if(!uuid(req.params.messageId)||!await authorize(req.params.id,user.id))return fail(reply,404,'Conversation not found');
     const file=await query<Download|null>(
-      "select row_to_json(x) from (select a.file_name as name, a.mime_type as \"mimeType\", octet_length(a.file_bytes) as size, encode(a.file_bytes,'base64') as bytes from message_attachments a join messages m on m.id=a.message_id where m.conversation_id="+arg(1)+"::uuid and m.id="+arg(2)+"::uuid)x",
-      req.params.id,req.params.messageId);
+      "select row_to_json(x) from (select a.file_name as name, a.mime_type as \"mimeType\", octet_length(a.file_bytes) as size, encode(a.file_bytes,'base64') as bytes from message_attachments a join messages m on m.id=a.message_id where m.conversation_id="+arg(1)+"::uuid and m.id="+arg(2)+"::uuid and (not "+arg(3)+"::boolean or a.mime_type in ('image/jpeg','image/png','image/webp')))x",
+      req.params.id,req.params.messageId,String(inline));
     if(!file)return fail(reply,404,'Attachment not found');
+    if(inline)return reply.header('Content-Disposition','inline').header('X-Content-Type-Options','nosniff')
+      .header('Cache-Control','private, no-store').type(file.mimeType).send(Buffer.from(file.bytes,'base64'));
     const name=encodeURIComponent(file.name).replace(/['()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase());
     return reply.header('Content-Disposition',"attachment; filename*=UTF-8''"+name)
       .header('Cache-Control','private, no-store').type('application/octet-stream').send(Buffer.from(file.bytes,'base64'));
