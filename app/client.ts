@@ -19,7 +19,10 @@ class ApiError extends Error {
  constructor(status:number,message:string){super(message);this.status=status;}
 }
 type Message=LiveMessage & {deliveryStatus?:DeliveryStatus};
-type Pending={id:string;text:string;state:string};
+type Pending={id:string;text:string;state:string;file?:File};
+const attachmentLimit=5*1024*1024;
+const attachmentTypes=['image/jpeg','image/png','image/webp','application/pdf'];
+const emojis=['😀','😂','🙂','😍','👍','👏','❤️','🎉','🙌','🙏','👀','🔥','✅','💬','😅','🤔','😢','🚀'];
 type Conversation={id:string;person:Person};
 const {createElement:h,useEffect,useRef,useState}=require("react") as typeof import("react");
 const {createRoot}=require("react-dom/client") as typeof import("react-dom/client");
@@ -49,18 +52,57 @@ function PasswordField({field,label,value,change,visible,toggle,signup}:{field:s
    h('input',{id,name:field,required:true,type:visible?'text':'password',placeholder:field==='password'?(signup?'Choose a password':'Enter your password'):'Repeat your password',maxLength:256,autoComplete:signup?'new-password':'current-password',value,onChange:(e:import('react').ChangeEvent<HTMLInputElement>)=>change(e.currentTarget.value)}),
    h('button',{type:'button',className:'password-eye','aria-label':(visible?'Hide ':'Show ')+label.toLowerCase(),'aria-pressed':visible,'data-password-field':field,onClick:toggle},h(Eye,{visible}))));
 }
+function HomeIcon(){
+ return h('svg',{width:20,height:20,viewBox:'0 0 20 20',fill:'none','aria-hidden':true,stroke:'currentColor',strokeWidth:1.35,strokeLinecap:'round',strokeLinejoin:'round'},
+  h('path',{d:'M2.5 9 10 3l7.5 6M4.5 7.5V17h11V7.5M8 17v-4.1a2 2 0 0 1 4 0V17'}));
+}
+function ComposerIcon({kind}:{kind:'emoji'|'clip'}){
+ return h('svg',{width:21,height:21,viewBox:'0 0 22 22',fill:'none','aria-hidden':true,stroke:'currentColor',strokeWidth:1.4,strokeLinecap:'round',strokeLinejoin:'round'},
+  kind==='clip'?h('path',{d:'M15.6 6.4 8.7 13.3a2 2 0 0 0 2.8 2.8l7-7a3.3 3.3 0 0 0-4.7-4.7l-8 8a4.7 4.7 0 0 0 6.6 6.6l6.6-6.6'}):
+  [h('circle',{key:'face',cx:11,cy:11,r:8}),h('path',{key:'smile',d:'M7.3 12.3a4 4 0 0 0 7.4 0'}),h('circle',{key:'l',cx:8.3,cy:8.5,r:.45}),h('circle',{key:'r',cx:13.7,cy:8.5,r:.45})]);
+}
+async function uploadMessage(id:string,p:Pending):Promise<Message>{
+ if(!p.file)throw new Error('Attachment missing');
+ const meta=new TextEncoder().encode(JSON.stringify({name:p.file.name,mime:p.file.type,sendId:p.id,caption:p.text}));
+ const prefix=new Uint8Array(4);new DataView(prefix.buffer).setUint32(0,meta.length);
+ const response=await fetch('/api/conversations/'+id+'/attachments',{method:'POST',body:new Blob([prefix,meta,p.file]),
+  headers:{'Content-Type':'application/octet-stream'}});
+ if(!response.ok)throw new ApiError(response.status,'Couldn’t upload '+p.file?.name+'.');
+ const data=await response.json() as {message:Message};return data.message;
+}
 const badge=(name:string)=>el('span','avatar',name.slice(0,1));
 function App(){
  const [me,setMe]=useState<Account|null>(null);const [boot,setBoot]=useState(true);const [people,setPeople]=useState<Person[]>([]);
  const [selected,setSelected]=useState<Conversation|null>(null);const [messages,setMessages]=useState<Record<string,Message[]>>({});const [drafts,setDrafts]=useState<Record<string,string>>({});
  const [pending,setPending]=useState<Record<string,Pending[]>>({});const [cursor,setCursor]=useState<string|null>(null);const [online,setOnline]=useState(false);
+ const [chosenFiles,setChosenFiles]=useState<Record<string,File|undefined>>({});
+ const [uploadError,setUploadError]=useState('');
+ const [emojiOpen,setEmojiOpen]=useState(false);
+ const [unread,setUnread]=useState<Record<string,string>>({});
+ const unreadRef=useRef<Record<string,string>>({});
+ const receivedIds=useRef(new Set<string>());
+ const audio=useRef<AudioContext|null>(null);
+ const draftInput=useRef<HTMLInputElement|null>(null),fileInput=useRef<HTMLInputElement|null>(null);
+ function unlockAudio(){try{const c=audio.current??new AudioContext();audio.current=c;if(c.state==='suspended')void c.resume().catch(()=>{});}catch{/* badges do not depend on audio */}}
+ function playChime(){
+  const c=audio.current;if(!c||c.state!=='running')return;
+  try{const o=c.createOscillator(),g=c.createGain(),t=c.currentTime;o.type='sine';o.frequency.setValueAtTime(740,t);o.frequency.setValueAtTime(988,t+.07);
+   g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.055,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.26);
+   o.connect(g);g.connect(c.destination);o.onended=()=>{o.disconnect();g.disconnect();};o.start(t);o.stop(t+.27);
+  }catch{/* Keep the badge even if playback is unavailable. */}
+ }
+ function clearUnread(personId:string){
+  if(!unreadRef.current[personId])return;
+  const next={...unreadRef.current};delete next[personId];unreadRef.current=next;setUnread(next);
+ }
  const [loginBusy,setLoginBusy]=useState(false),[user,setUser]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState('');
  const [signup,setSignup]=useState(false),[confirmPassword,setConfirmPassword]=useState(''),[showPassword,setShowPassword]=useState(false),[showConfirmation,setShowConfirmation]=useState(false);
  const [loading,setLoading]=useState(false),[historyError,setHistoryError]=useState('');const [busyOlder,setBusyOlder]=useState(false);
  const socket=useRef<ClientSocket|null>(null), active=useRef<Conversation|null>(null), feed=useRef<HTMLDivElement|null>(null), bottom=useRef<HTMLDivElement|null>(null);const generation=useRef(0);
- const reset=()=>{generation.current++;active.current=null;setMe(null);setPeople([]);setSelected(null);setMessages({});setPending({});setDrafts({});setCursor(null);};
+ const reset=()=>{generation.current++;active.current=null;setMe(null);setPeople([]);setSelected(null);setMessages({});setPending({});setDrafts({});setCursor(null);setChosenFiles({});setEmojiOpen(false);setUploadError('');unreadRef.current={};setUnread({});receivedIds.current.clear();};
  const change=(id:string,ms:Message[])=>setMessages(m=>({...m,[id]:fold(m[id]||[],ms)}));
  const putPending=(id:string,v:Pending,remove=false)=>setPending(cur=>({...cur,[id]:remove?(cur[id]||[]).filter((i:Pending)=>i.id!==v.id):[...(cur[id]||[]).filter((i:Pending)=>i.id!==v.id),v]}));
+ useEffect(()=>{document.addEventListener('pointerdown',unlockAudio);document.addEventListener('keydown',unlockAudio);return()=>{document.removeEventListener('pointerdown',unlockAudio);document.removeEventListener('keydown',unlockAudio);};},[]);
  useEffect(()=>{api<SessionPayload>('session').then(x=>setMe(x.user)).catch(()=>{}).finally(()=>setBoot(false));},[]);
  useEffect(()=>{
    if(!me)return;const who=me.id;const c=(window as unknown as SocketWindow).io({autoConnect:false,transports:['websocket']});socket.current=c;
@@ -70,7 +112,16 @@ function App(){
    c.on('disconnect',()=>setOnline(false));c.on('connect_error',e=>{setOnline(false);if(e?.data?.code==='UNAUTHENTICATED'){reset();setError('Your session ended. Sign in again.');}});
    c.on('session:ended',()=>{reset();setError('Your session ended. Sign in again.');});
    c.on('presence:snapshot',(x:Person[])=>setPeople(x));
-   c.on('message:new',(msg:Message)=>{change(msg.conversationId,[msg]);if(msg.authorId!==who)c.emit('message:received',{messageId:msg.id});if(active.current?.id===msg.conversationId&&(!feed.current||feed.current.scrollHeight-feed.current.scrollTop-feed.current.clientHeight<150))requestAnimationFrame(()=>bottom.current?.scrollIntoView({block:'nearest'}));});
+   c.on('message:new',(msg:Message)=>{change(msg.conversationId,[msg]);if(msg.authorId!==who){
+    c.emit('message:received',{messageId:msg.id});
+    if(!receivedIds.current.has(msg.id)){
+     receivedIds.current.add(msg.id);
+     if(receivedIds.current.size>2048){const first=receivedIds.current.values().next().value;if(first)receivedIds.current.delete(first);}
+     if(active.current?.id!==msg.conversationId&&!unreadRef.current[msg.authorId]){
+      const next={...unreadRef.current,[msg.authorId]:msg.conversationId};unreadRef.current=next;setUnread(next);playChime();
+     }
+    }
+   }if(active.current?.id===msg.conversationId&&(!feed.current||feed.current.scrollHeight-feed.current.scrollTop-feed.current.clientHeight<150))requestAnimationFrame(()=>bottom.current?.scrollIntoView({block:'nearest'}));});
    c.on('message:delivered',({conversationId,messageId})=>setMessages(x=>({...x,[conversationId]:(x[conversationId]||[]).map((m:Message)=>m.id===messageId?{...m,deliveryStatus:'delivered'}:m)})));
    c.connect();return()=>{window.removeEventListener('offline',offline);window.removeEventListener('online',back);c.disconnect();socket.current=null;setOnline(false);};
  },[me]);
@@ -93,18 +144,47 @@ function App(){
   }finally{setLoginBusy(false);}
  }
  async function logout(){try{await api('session','DELETE');}finally{reset();setUser('');setError('');}}
- async function refresh(id:string){try{const h=await api<HistoryPayload>('conversations/'+id+'/messages');change(id,h.messages);if(active.current?.id===id){setCursor(h.nextCursor);setHistoryError('');}return true;}catch(e){if(active.current?.id===id)setHistoryError(e instanceof ApiError&&e.status===404?'Conversation not found':'Couldn’t load messages');return false;}}
- async function open(p:Person){const token=++generation.current;setLoading(true);setHistoryError('');setCursor(null);try{const c=await api<{id:string}>('conversations/direct','POST',{recipientId:p.id});if(token!==generation.current)return;const next={id:c.id,person:p};active.current=next;setSelected(next);await refresh(c.id);if(token===generation.current)queueMicrotask(()=>bottom.current?.scrollIntoView({block:'nearest'}));}catch(e){if(token===generation.current)setHistoryError(e instanceof ApiError&&e.status===404?'Conversation not found':'Couldn’t load messages');}finally{if(token===generation.current)setLoading(false);}}
+ async function refresh(id:string){try{const h=await api<HistoryPayload>('conversations/'+id+'/messages');change(id,h.messages);if(active.current?.id===id){setCursor(h.nextCursor);setHistoryError('');clearUnread(active.current.person.id);}return true;}catch(e){if(active.current?.id===id)setHistoryError(e instanceof ApiError&&e.status===404?'Conversation not found':'Couldn’t load messages');return false;}}
+ function goHome(){
+  generation.current++;
+  active.current=null;
+  setSelected(null);setLoading(false);setCursor(null);setBusyOlder(false);
+  setHistoryError('');setUploadError('');setEmojiOpen(false);
+ }
+ async function open(p:Person){const token=++generation.current;setEmojiOpen(false);setUploadError('');setLoading(true);setHistoryError('');setCursor(null);try{const c=await api<{id:string}>('conversations/direct','POST',{recipientId:p.id});if(token!==generation.current)return;const next={id:c.id,person:p};active.current=next;setSelected(next);await refresh(c.id);if(token===generation.current)queueMicrotask(()=>bottom.current?.scrollIntoView({block:'nearest'}));}catch(e){if(token===generation.current)setHistoryError(e instanceof ApiError&&e.status===404?'Conversation not found':'Couldn’t load messages');}finally{if(token===generation.current)setLoading(false);}}
  async function older(){if(!selected)return;const id=selected.id, before=feed.current?.scrollHeight||0;if(!cursor||busyOlder)return;setBusyOlder(true);try{const h=await api<HistoryPayload>('conversations/'+id+'/messages?cursor='+encodeURIComponent(cursor));change(id,h.messages);if(active.current?.id===id)setCursor(h.nextCursor);requestAnimationFrame(()=>{if(feed.current&&active.current?.id===id)feed.current.scrollTop=feed.current.scrollHeight-before;});}catch{if(active.current?.id===id)setHistoryError('Couldn’t load messages');}finally{setBusyOlder(false);}}
  function dispatch(id:string,p:Pending){
    const c=socket.current;if(!c?.connected){putPending(id,{...p,state:'unconfirmed'});return;}
    putPending(id,{...p,state:'sending'});
+   if(p.file){
+    void uploadMessage(id,p).then(m=>{change(id,[m]);putPending(id,p,true);if(active.current?.id===id)requestAnimationFrame(()=>bottom.current?.scrollIntoView({block:'nearest'}));})
+     .catch(()=>putPending(id,{...p,state:'failed'}));return;
+   }
    c.timeout(5500).emit('message:send',{conversationId:id,sendId:p.id,text:p.text},(err,out)=>{
     if(err||!out?.ok){putPending(id,{...p,state:err?'unconfirmed':'failed'});return;}
     change(id,[out.message]);putPending(id,p,true);if(active.current?.id===id)requestAnimationFrame(()=>bottom.current?.scrollIntoView({block:'nearest'}));
    });
  }
- function send(e:import('react').FormEvent<HTMLFormElement>){e.preventDefault();const id=selected?.id;const t=id?drafts[id]:'';if(!online||!t?.trim()||!id)return;setDrafts(d=>({...d,[id]:''}));dispatch(id,{id:crypto.randomUUID(),text:t,state:'sending'});}
+ function send(e:import('react').FormEvent<HTMLFormElement>){
+  e.preventDefault();const id=selected?.id;if(!id||!online)return;
+  const text=drafts[id]||'',file=chosenFiles[id];if(!text.trim()&&!file)return;
+  setDrafts(d=>({...d,[id]:''}));setChosenFiles(f=>({...f,[id]:undefined}));setEmojiOpen(false);setUploadError('');
+  dispatch(id,{id:crypto.randomUUID(),text,state:'sending',file});
+ }
+ function chooseFile(e:import('react').ChangeEvent<HTMLInputElement>){
+  const file=e.currentTarget.files?.[0],id=selected?.id;e.currentTarget.value='';
+  if(!file||!id)return;
+  if(!attachmentTypes.includes(file.type)||file.size>attachmentLimit||file.size===0){setUploadError('Choose a JPG, PNG, WebP, or PDF file up to 5 MB.');return;}
+  setUploadError('');setChosenFiles(f=>({...f,[id]:file}));
+ }
+ function addEmoji(emoji:string){
+  const id=selected?.id;if(!id)return;
+  const start=draftInput.current?.selectionStart??(drafts[id]||'').length;
+  const end=draftInput.current?.selectionEnd??start;
+  const old=drafts[id]||'',text=old.slice(0,start)+emoji+old.slice(end);
+  if(text.length<=4000)setDrafts(d=>({...d,[id]:text}));setEmojiOpen(false);
+  requestAnimationFrame(()=>{draftInput.current?.focus();draftInput.current?.setSelectionRange(start+emoji.length,start+emoji.length);});
+ }
  const id=selected?.id;const contact=selected?people.find(x=>x.id===selected.person.id)||selected.person:null;
  if(boot)return el('main','shell',el('div','center','Opening local demo…'));
  if(!me)return el('main','shell login',
@@ -123,21 +203,34 @@ function App(){
    h('button',{type:'button',className:'quiet signup-link',disabled:loginBusy,onClick:switchForm},signup?'Back to sign in':'New here? Sign up')));
 
  return el('main','shell layout',
-  el('aside','sidebar',el('div','brand',el('span','sigil','GR'),el('div','brand-title','Garbiati Realtime',el('small','muted','Local demo'))),h('h2',{className:'section-heading'},'People'),
-  ...people.filter((p:Person)=>p.id!==me.id).map((p:Person)=>h('button',{key:p.id,type:'button',className:'person '+(contact?.id===p.id?'selected':''),disabled:!p.online&&contact?.id!==p.id,onClick:()=>open(p)},badge(p.name),el('span','person-name',p.name,el('small','person-presence',el('i',p.online?'dot live':'dot'),p.online?'Online':'Offline')))),
+  el('aside','sidebar',
+   el('div','sidebar-wordmark',el('span','wordmark-name','Garbiati'),el('span','wordmark-detail','Realtime')),
+   h('nav',{className:'sidebar-nav','aria-label':'Chat navigation'},h('button',{type:'button',className:'home-link','aria-current':selected?undefined:'page',onClick:goHome},h(HomeIcon),el('span','home-label','Home'))),
+   h('h2',{className:'section-heading'},'People'),
+  ...people.filter((p:Person)=>p.id!==me.id).map((p:Person)=>h('button',{key:p.id,type:'button',className:'person '+(contact?.id===p.id?'selected':''),disabled:!p.online&&contact?.id!==p.id&&!unread[p.id],onClick:()=>open(p)},badge(p.name),el('span','person-name',p.name,el('small','person-presence',el('i',p.online?'dot live':'dot'),p.online?'Online':'Offline')),unread[p.id]?el('span','unread-badge','New'):null)),
   el('div','identity',badge(me.name),el('span','person-name',me.name,el('small','muted',online?'Signed in':'Reconnecting')),h('button',{type:'button',className:'quiet',onClick:logout},'Sign out'))),
   el('section','conversation',
-    contact?el('header','chat-head',badge(contact.name),el('div','partner',h('h1',null,contact.name),el('small','muted','Private conversation')),el('span','presence',el('i',contact.online?'dot live':'dot'),contact.online?'Online':'Offline')):el('header','chat-head',h('h1',null,'Private chat')),
+    contact?el('header','chat-head',badge(contact.name),el('div','partner',h('h1',null,contact.name),el('small','muted','Private conversation')),el('span','presence',el('i',contact.online?'dot live':'dot'),contact.online?'Online':'Offline')):el('header','chat-head home-header'),
     h('div',{className:'desk',ref:feed,onScroll:()=>{const pane=feed.current;if(pane&&pane.scrollTop<24&&pane.scrollHeight>pane.clientHeight+30&&cursor&&!busyOlder)void older();}},
       !online?h('div',{className:'alert',role:'status'},'Reconnecting… Your draft is kept.'):null,
       historyError?h('div',{className:'center',role:'alert'},historyError,id?h('button',{type:'button',onClick:()=>refresh(id)},'Try again'):null):null,
       loading?h('div',{className:'history-loading',role:'status'},'Loading messages…'):null,
-      !id&&!historyError&&!loading?el('div','center',h('h2',null,people.some(p=>p.id!==me.id&&p.online)?'Start a conversation':'No one is online'),el('p','muted',people.some(p=>p.id!==me.id&&p.online)?'Select someone who’s online in the People list.':'People will appear as online when they connect.')):null,
+      !id&&!historyError&&!loading?el('section','center home-card',el('p','home-eyebrow','Private chat'),h('h1',null,people.some(p=>p.id!==me.id&&p.online)?'Start a conversation':'No one is online'),el('p','muted',people.some(p=>p.id!==me.id&&p.online)?'Select someone who’s online in the People list.':'People will appear as online when they connect.')):null,
       id?el('div','timeline',cursor?h('button',{type:'button',className:'older quiet',onClick:older,disabled:busyOlder},busyOlder?'Loading…':'Load older messages'):null,
-        el('div','day','TODAY'),...((messages[id]||[]) as Message[]).map(m=>h('div',{key:m.id,className:'message '+(m.authorId===me.id?'out':''),'data-message-id':m.id},el('p','bubble',m.text),el('small','stamp',dt(m.createdAt)+(m.authorId===me.id?' · '+(m.deliveryStatus==='delivered'?'Delivered':'Saved · awaiting delivery'):'') ))),
-        ...((pending[id]||[]) as Pending[]).map(p=>h('div',{key:p.id,className:'message out pending'},el('p','bubble',p.text),el('small','stamp',p.state==='sending'?'Sending…':p.state==='failed'?'Couldn’t send':'Send not confirmed'),p.state!=='sending'?h('button',{type:'button',className:'quiet',disabled:!online,onClick:()=>dispatch(id,p)},'Try again'):null)),
+        el('div','day','TODAY'),...((messages[id]||[]) as Message[]).map(m=>h('div',{key:m.id,className:'message '+(m.authorId===me.id?'out':''),'data-message-id':m.id},m.text?el('p','bubble',m.text):null,m.attachment?h('a',{className:'sent-file',href:'/api/conversations/'+id+'/attachments/'+m.id,download:m.attachment.name},h(ComposerIcon,{kind:'clip'}),el('span','file-name',m.attachment.name),el('small','muted','Download')):null,el('small','stamp',dt(m.createdAt)+(m.authorId===me.id?' · '+(m.deliveryStatus==='delivered'?'Delivered':'Saved · awaiting delivery'):'') ))),
+        ...((pending[id]||[]) as Pending[]).map(p=>h('div',{key:p.id,className:'message out pending'},p.text?el('p','bubble',p.text):null,p.file?el('div','sent-file',h(ComposerIcon,{kind:'clip'}),el('span','file-name',p.file.name)):null,el('small','stamp',p.state==='sending'?(p.file?'Uploading…':'Sending…'):p.state==='failed'?(p.file?'Couldn’t upload':'Couldn’t send'):'Send not confirmed'),p.state!=='sending'?h('button',{type:'button',className:'quiet',disabled:!online,onClick:()=>dispatch(id,p)},'Try again'):null)),
       h('div',{ref:bottom,'aria-hidden':true})):null),
-    id?h('form',{className:'composer',onSubmit:send},h('input',{value:drafts[id]||'',placeholder:'Write a message…','aria-label':'Message',maxLength:4000,onChange:(e:import('react').ChangeEvent<HTMLInputElement>)=>{const text=e.currentTarget.value;setDrafts(d=>({...d,[id]:text}));}}),h('button',{type:'submit',disabled:!online||!(drafts[id]||'').trim()},'Send'),el('small','hint',online?'Private to you and '+(contact?.name??'your contact'):'Send manually when the connection returns.'),el('div','keys',el('kbd','key','Tab'),' Move focus  ',el('kbd','key','Enter'),' Activate')):null));
+    id?h('form',{className:'composer composer-polish',onSubmit:send,onKeyDown:(e:import('react').KeyboardEvent<HTMLFormElement>)=>{if(e.key==='Escape'&&emojiOpen){setEmojiOpen(false);draftInput.current?.focus();}}},
+      uploadError?h('p',{role:'alert',className:'alert attachment-error'},uploadError):null,
+      chosenFiles[id]?el('div','attachment-draft',h(ComposerIcon,{kind:'clip'}),el('span','file-name',chosenFiles[id]?.name),h('button',{type:'button',className:'quiet',onClick:()=>setChosenFiles(f=>({...f,[id]:undefined}))},'Remove')):null,
+      emojiOpen?el('div','emoji-picker',h('p',null,'Choose an emoji'),el('div','emoji-grid',...emojis.map(emoji=>h('button',{key:emoji,type:'button','aria-label':'Insert '+emoji,className:'quiet',onClick:()=>addEmoji(emoji)},emoji)))):null,
+      el('div','composer-tools',h('button',{type:'button',className:'quiet','aria-label':'Choose emoji','aria-expanded':emojiOpen,onClick:()=>setEmojiOpen(v=>!v)},h(ComposerIcon,{kind:'emoji'})),
+        h('button',{type:'button',className:'quiet','aria-label':'Attach file',onClick:()=>fileInput.current?.click()},h(ComposerIcon,{kind:'clip'})),
+        h('input',{type:'file',hidden:true,ref:fileInput,accept:attachmentTypes.join(','),onChange:chooseFile})),
+      h('input',{ref:draftInput,value:drafts[id]||'',placeholder:'Write a message…','aria-label':'Message',maxLength:4000,onChange:(e:import('react').ChangeEvent<HTMLInputElement>)=>{const text=e.currentTarget.value;setDrafts(d=>({...d,[id]:text}));}}),
+      h('button',{type:'submit',disabled:!online||(!chosenFiles[id]&&!(drafts[id]||'').trim())},'Send'),
+      el('small','hint',online?'Private to you and '+(contact?.name??'your contact'):'Send manually when the connection returns.'),
+      el('div','keys',el('kbd','key','Tab'),' Move focus  ',el('kbd','key','Enter'),' Activate')):null));
 }
 const root=document.getElementById('root');
 if(root)createRoot(root).render(h(App));

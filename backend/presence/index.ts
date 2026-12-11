@@ -12,6 +12,12 @@ const recvWindow=10000;
 const live=new Map<string,Set<string>>();const tracking=new Map<string,{targets:Set<string>;seen:Set<string>}>();
 const log=(event:string,details:Record<string,unknown>={})=>console.log(JSON.stringify({event,...details}));
 function setPresence(){io.emit('presence:snapshot',all.map(u=>({...u,online:(live.get(u.id)?.size||0)>0})));}
+function publish(m:Message,recipient:string){
+ const targets=new Set(live.get(recipient)||[]);const messageId=m.id;tracking.set(messageId,{targets,seen:new Set()});
+ const t=setTimeout(()=>{const row=tracking.get(messageId);if(row){for(const sid of row.targets)if(!row.seen.has(sid))log('delivery:no_ack',{messageId,connectionId:sid});}setTimeout(()=>tracking.delete(messageId),60000).unref();},recvWindow);t.unref();
+ const {id,conversationId,authorId,text,createdAt,attachment}=m;
+ io.to('u:'+recipient).to('u:'+authorId).emit('message:new',{id,conversationId,authorId,text,createdAt,...(attachment?{attachment}:{})});
+}
 io.use(async(socket,next)=>{try{const s=await session(socket.request.headers.cookie);if(!s){const e=Object.assign(new Error('Sign in again'),{data:{code:'UNAUTHENTICATED'}});return next(e);}socket.data.user=s;next();}catch{next(new Error('Service unavailable'));}});
 io.on('connection',async s=>{
  const auth=s.data.user as Session;const tokenHash=auth.sid;
@@ -28,16 +34,11 @@ io.on('connection',async s=>{
    const recipient=c.a===auth.id?c.b:c.a;
    let m=await query<Message|null>("with x as (insert into messages(conversation_id,author_id,send_id,body) values("+arg(1)+"::uuid,"+arg(2)+"::uuid,"+arg(3)+"::uuid,"+arg(4)+") on conflict(author_id,send_id) do nothing returning "+msgCols+"), touched as (update conversations set last_activity=greatest(last_activity,x.\"createdAt\") from x where conversations.id=x.\"conversationId\") select row_to_json(x) from x",c.id,auth.id,p.sendId,p.text);
    const fresh=!!m;
-   if(!m){m=await query<Message|null>("select row_to_json(m) from (select "+msgCols+" from messages where author_id="+arg(1)+"::uuid and send_id="+arg(2)+"::uuid) m",auth.id,p.sendId);
+   if(!m){m=await query<Message|null>("select row_to_json(m) from (select "+msgCols+" from messages where author_id="+arg(1)+"::uuid and send_id="+arg(2)+"::uuid and not exists (select 1 from message_attachments a where a.message_id=messages.id)) m",auth.id,p.sendId);
     if(!m||m.conversationId!==c.id||m.text!==p.text){ack({ok:false,code:'CONFLICT'});return;}}
    if(!m)return;
    ack({ok:true,message:m});
-   if(fresh){
-    const targets=new Set(live.get(recipient)||[]);const messageId=m.id;tracking.set(messageId,{targets,seen:new Set()});
-    const t=setTimeout(()=>{const row=tracking.get(messageId);if(row){for(const sid of row.targets)if(!row.seen.has(sid))log('delivery:no_ack',{messageId,connectionId:sid});}setTimeout(()=>tracking.delete(messageId),60000).unref();},recvWindow);t.unref();
-    const {id,conversationId,authorId,text,createdAt}=m;
-    io.to('u:'+recipient).to('u:'+auth.id).emit('message:new',{id,conversationId,authorId,text,createdAt});
-   }
+   if(fresh)publish(m,recipient);
   }catch{log('message:save_error');ack({ok:false,code:'FAILED'});}
  });
  s.on('message:received',async(value:unknown,ack?:SocketReply)=>{const p=payload(value);const done=typeof ack==='function'?ack:()=>{};try{
@@ -50,8 +51,9 @@ io.on('connection',async s=>{
   }catch{done({ok:false});}});
 });
 
-return async function disconnectSession(id:string) {
+async function disconnectSession(id:string) {
  io.to('s:'+id).emit('session:ended');
  await io.in('s:'+id).disconnectSockets(true);
-};
+}
+return {disconnectSession,publish};
 }
