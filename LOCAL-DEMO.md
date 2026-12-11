@@ -8,15 +8,14 @@ Start your Docker engine (for example, Colima or Docker Desktop). From the repos
 docker compose up --build --wait
 ```
 
-Then open **http://localhost:4173** (use that exact host). Account names are
-`alessandro`, `bruno`, and `cristiano`; passwords are generated on first setup
-and available in **.local/demo-accounts.json**. There are no default passwords.
+Then open **http://localhost:4173** (use that exact host). Choose **Sign up**,
+pick a username and password with at least six characters, confirm it and
+enter the chat. Password and confirmation can be shown or hidden independently.
+No credentials file or email is needed. For manual testing, create a second
+account in a different browser profile.
 
-Use separate browser profiles or independent browser contexts. For the first
-test, sign into Bruno, Cristiano, and two profiles of Alessandro. Open the
-Bruno–Alessandro chat in both Alessandro profiles and send from Bruno.
-Both should receive it; Cristiano cannot read that conversation. Reopen to
-see one copy in the stored history. Separate private pairs can also talk.
+Existing accounts and chats remain in the database. An existing username
+cannot be registered again; use the original login or choose a different username.
 
 Stop without deleting data:
 
@@ -41,15 +40,15 @@ protocol) rather than adding a new database dependency without a decision.
 This local adapter is not a benchmark implementation. No public signup,
 groups, attachments, read receipts, deployment, or real-world load claims.
 
-Compose creates a private random PostgreSQL password in a named volume; no manual .env is required. For the browser test use Node 24 and Chrome. Unit tests: `npm test`. Browser verification:
-when the service is ready and Chromium plus the local credentials are available,
-run `npm run test:e2e`. Set `CHROMIUM_BIN` for a nondefault browser binary;
-set `DEMO_CREDENTIALS` when testing a different test database. The test starts its own four isolated browser sessions; they are separate from your manual login windows. Do not point the
-browser test at a production account or a shared database. Reports are written
-to test-results and don't contain passwords. The cloud harness uses a clean,
-isolated test database and is not required to run on a Mac.
+Compose creates a private random PostgreSQL password in a named volume; no
+manual .env is required. Unit tests: `npm test`.
 
-From a clean checkout, `npm ci && npm run test:compose` starts an isolated Compose project and runs the four-profile browser proof. Stop any local demo using port 4173 first; the script does not stop other projects. The Compose test drops only its disposable volumes.
+`npm ci && npm run test:compose` first verifies signup against an empty local
+Compose stack, then pre-creates Alessandro, Bruno and Cristiano only in that
+disposable database and runs the four-profile browser proof. Use Node 24 and
+Chrome; set `CHROMIUM_BIN` if the browser is not detected. Stop any local demo
+using port 4173 first; the script does not stop other projects or remove any
+volumes other than those it created. Reports in `test-results` contain no passwords.
 
 ## Review the implementation
 

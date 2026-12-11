@@ -28,7 +28,8 @@ if(before){
   const z=await get(y.nextCursor);assert.equal(z.nextCursor,null);
   const keys=[...x.messages,...y.messages,...z.messages].map(m=>m.id);assert.equal(new Set(keys).size,keys.length);
   assert.ok(z.messages.at(-1).createdAt<=y.messages[0].createdAt&&y.messages.at(-1).createdAt<=x.messages[0].createdAt);
-  await writeFile(fixture,JSON.stringify({id,firstId:x.messages.at(-1).id,count:keys.length},null,2));
+  const accounts=await query('select json_agg(id order by id) from users');
+  await writeFile(fixture,JSON.stringify({id,firstId:x.messages.at(-1).id,count:keys.length,accounts},null,2));
   return {pages:[10,30,z.messages.length],unique:keys.length};
  });
  await run('Expired session is rejected for session lookup and history',async()=>{
@@ -40,12 +41,12 @@ if(before){
   return {independentSessionStillValid:true};
  });
 }else{
- const {id,firstId,count}=JSON.parse(await readFile(fixture,'utf8'));
+ const {id,firstId,count,accounts}=JSON.parse(await readFile(fixture,'utf8'));
  await run('Process restart and repeated setup preserve accounts and messages',async()=>{
   const r=await api('conversations/'+id+'/messages',{cookie:a.cookie});assert.equal(r.status,200);
   assert.equal((await r.json()).messages.at(-1).id,firstId);
   const n=await query("select count(*)::int from messages where conversation_id="+arg(1)+"::uuid",id);assert.equal(n,count);
-  assert.equal(await query('select count(*)::int from users'),3);
-  return {rowsAfterRestart:n,fixtureAccounts:3};
+  assert.deepEqual(await query('select json_agg(id order by id) from users'),accounts);
+  return {rowsAfterRestart:n,accountsAfterRestart:accounts.length};
  });
 }
