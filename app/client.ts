@@ -1,8 +1,8 @@
-import type {Account,Presence as Person,SessionResponse as SessionPayload,HistoryResponse as HistoryPayload,LiveMessage,DeliveryStatus,SendMessage,Receipt} from '../shared/chat-contract.ts';
+import type {Account,AvatarId,Presence as Person,SessionResponse as SessionPayload,HistoryResponse as HistoryPayload,LiveMessage,DeliveryStatus,SendMessage,Receipt} from '../shared/chat-contract.ts';
 type SocketSendResult={ok:true;message:Message}|{ok:false;code:string};
 type ClientEvents={
  connect:[];disconnect:[];connect_error:[Error & {data?:{code?:string}}];
- 'session:ended':[];'presence:snapshot':[Person[]];'message:new':[Message];
+ 'session:ended':[];'presence:snapshot':[Person[]];'profile:changed':[Account];'message:new':[Message];
  'message:delivered':[Receipt];
 };
 interface ClientSocket {
@@ -70,7 +70,48 @@ async function uploadMessage(id:string,p:Pending):Promise<Message>{
  if(!response.ok)throw new ApiError(response.status,'Couldn’t upload '+p.file?.name+'.');
  const data=await response.json() as {message:Message};return data.message;
 }
-const badge=(name:string)=>el('span','avatar',name.slice(0,1));
+const avatarCatalog:Record<AvatarId,string>={scout:'Scout',smith:'Smith',healer:'Healer',scholar:'Scholar',warden:'Warden',minstrel:'Minstrel'};
+const avatarIds=Object.keys(avatarCatalog) as AvatarId[];
+const phoneQuery='(max-width: 700px), (max-width: 950px) and (pointer: coarse)';
+function Portrait({account}:{account:Account}){
+ const [failed,setFailed]=useState<AvatarId|null>(null);
+ return el('span','avatar portrait',avatarIds.includes(account.avatarId)&&failed!==account.avatarId
+  ?h('img',{src:'/assets/avatar-'+account.avatarId+'-v1.webp',onError:()=>setFailed(account.avatarId),alt:'',width:40,height:40,decoding:'async'})
+  :Array.from(account.name)[0]||'?');
+}
+function Shrine(){
+ const srcSet=(format:string)=>'/assets/shrine-v1-960.'+format+' 960w, /assets/shrine-v1-1440.'+format+' 1440w';
+ const sizes='(max-width: 950px) 100vw, calc(100vw - 246px)';
+ return el('section','shrine',h('picture',{className:'shrine-art','aria-hidden':true},
+  h('source',{type:'image/avif',srcSet:srcSet('avif'),sizes}),
+  h('img',{src:'/assets/shrine-v1-960.webp',srcSet:srcSet('webp'),sizes,alt:'',width:960,height:542,decoding:'async',fetchPriority:'high'})),
+  el('div','shrine-copy',h('h1',null,'The Shrine'),h('p',null,'Choose someone to talk to.')));
+}
+function AvatarPicker({account,onClose,onSaved}:{account:Account;onClose:()=>void;onSaved:(a:Account)=>void}){
+ const dialog=useRef<HTMLDialogElement|null>(null);
+ const [choice,setChoice]=useState(account.avatarId);
+ const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ useEffect(()=>{dialog.current?.showModal();},[]);
+ async function save(e:import('react').FormEvent<HTMLFormElement>){
+  e.preventDefault();if(busy||choice===account.avatarId)return;
+  setBusy(true);setError('');
+  try{const result=await api<SessionPayload>('profile/avatar','PATCH',{avatarId:choice});onSaved(result.user);onClose();}
+  catch{setError('Couldn’t save your avatar. Try again.');}
+  finally{setBusy(false);}
+ }
+ return h('dialog',{ref:dialog,className:'avatar-dialog','aria-labelledby':'avatar-dialog-title','aria-describedby':'avatar-dialog-description',onCancel:(e:import('react').SyntheticEvent)=>{e.preventDefault();if(!busy)onClose();}},
+  h('form',{onSubmit:save},
+   h('h2',{id:'avatar-dialog-title'},'Choose your avatar'),
+   h('p',{id:'avatar-dialog-description',className:'muted'},'This portrait appears next to your name.'),
+   h('fieldset',{className:'avatar-options',disabled:busy},h('legend',{className:'screen-reader'},'Available portraits'),
+    ...avatarIds.map(id=>h('label',{key:id,className:'avatar-option'},
+      h('input',{type:'radio',name:'avatarId',value:id,checked:choice===id,onChange:()=>setChoice(id)}),
+      el('span','avatar-choice',h(Portrait,{account:{...account,avatarId:id}}),el('span','avatar-option-name',avatarCatalog[id]),choice===id?h('span',{className:'avatar-selected-mark','aria-hidden':true},'✓'):null)))),
+   error?h('p',{role:'alert',className:'alert'},error):null,
+   el('div','avatar-actions',h('button',{type:'button',className:'quiet',disabled:busy,onClick:onClose},'Cancel'),
+    h('button',{type:'submit',className:'avatar-save',disabled:busy||choice===account.avatarId},busy?'Saving…':'Save avatar'))));
+}
+
 function App(){
  const [me,setMe]=useState<Account|null>(null);const [boot,setBoot]=useState(true);const [people,setPeople]=useState<Person[]>([]);
  const [selected,setSelected]=useState<Conversation|null>(null);const [messages,setMessages]=useState<Record<string,Message[]>>({});const [drafts,setDrafts]=useState<Record<string,string>>({});
@@ -79,7 +120,16 @@ function App(){
  const [uploadError,setUploadError]=useState('');
  const [emojiOpen,setEmojiOpen]=useState(false);
  const mobileTitle=useRef<HTMLHeadingElement|null>(null),mobileList=useRef<HTMLHeadingElement|null>(null);
- const mobileMode=()=>matchMedia('(max-width: 700px), (max-width: 950px) and (pointer: coarse)').matches;
+ const [phone,setPhone]=useState(()=>matchMedia(phoneQuery).matches);
+ const [choosingAvatar,setChoosingAvatar]=useState(false);
+ const changeAvatar=useRef<HTMLButtonElement|null>(null);
+ const mobileMode=()=>matchMedia(phoneQuery).matches;
+ useEffect(()=>{const q=matchMedia(phoneQuery),update=()=>setPhone(q.matches);q.addEventListener('change',update);return()=>q.removeEventListener('change',update);},[]);
+ function closeAvatar(){setChoosingAvatar(false);requestAnimationFrame(()=>changeAvatar.current?.focus());}
+ function updateProfile(account:Account){
+  setMe(current=>current?.id===account.id&&current.avatarId!==account.avatarId?{...current,avatarId:account.avatarId}:current);
+  setPeople(current=>current.map(p=>p.id===account.id?{...p,avatarId:account.avatarId}:p));
+ }
  useEffect(()=>{
   const viewport=window.visualViewport;
   if(!viewport)return;
@@ -109,7 +159,7 @@ function App(){
  const [signup,setSignup]=useState(false),[confirmPassword,setConfirmPassword]=useState(''),[showPassword,setShowPassword]=useState(false),[showConfirmation,setShowConfirmation]=useState(false);
  const [loading,setLoading]=useState(false),[historyError,setHistoryError]=useState('');const [busyOlder,setBusyOlder]=useState(false);
  const socket=useRef<ClientSocket|null>(null), active=useRef<Conversation|null>(null), feed=useRef<HTMLDivElement|null>(null), bottom=useRef<HTMLDivElement|null>(null);const generation=useRef(0);
- const reset=()=>{generation.current++;active.current=null;setMe(null);setPeople([]);setSelected(null);setMessages({});setPending({});setDrafts({});setCursor(null);setChosenFiles({});setEmojiOpen(false);setUploadError('');unreadRef.current={};setUnread({});receivedIds.current.clear();};
+ const reset=()=>{setChoosingAvatar(false);generation.current++;active.current=null;setMe(null);setPeople([]);setSelected(null);setMessages({});setPending({});setDrafts({});setCursor(null);setChosenFiles({});setEmojiOpen(false);setUploadError('');unreadRef.current={};setUnread({});receivedIds.current.clear();};
  const change=(id:string,ms:Message[])=>setMessages(m=>({...m,[id]:fold(m[id]||[],ms)}));
  const putPending=(id:string,v:Pending,remove=false)=>setPending(cur=>({...cur,[id]:remove?(cur[id]||[]).filter((i:Pending)=>i.id!==v.id):[...(cur[id]||[]).filter((i:Pending)=>i.id!==v.id),v]}));
  useEffect(()=>{document.addEventListener('pointerdown',unlockAudio);document.addEventListener('keydown',unlockAudio);return()=>{document.removeEventListener('pointerdown',unlockAudio);document.removeEventListener('keydown',unlockAudio);};},[]);
@@ -121,7 +171,11 @@ function App(){
    window.addEventListener('offline',offline);window.addEventListener('online',back);
    c.on('disconnect',()=>setOnline(false));c.on('connect_error',e=>{setOnline(false);if(e?.data?.code==='UNAUTHENTICATED'){reset();setError('Your session ended. Sign in again.');}});
    c.on('session:ended',()=>{reset();setError('Your session ended. Sign in again.');});
-   c.on('presence:snapshot',(x:Person[])=>setPeople(x));
+   c.on('presence:snapshot',(x:Person[])=>{
+    setPeople(x);const own=x.find(p=>p.id===who);
+    if(own)setMe(current=>current?.id===own.id&&current.avatarId!==own.avatarId?{...current,avatarId:own.avatarId}:current);
+   });
+   c.on('profile:changed',updateProfile);
    c.on('message:new',(msg:Message)=>{change(msg.conversationId,[msg]);if(msg.authorId!==who){
     c.emit('message:received',{messageId:msg.id});
     if(!receivedIds.current.has(msg.id)){
@@ -134,7 +188,7 @@ function App(){
    }if(active.current?.id===msg.conversationId&&(!feed.current||feed.current.scrollHeight-feed.current.scrollTop-feed.current.clientHeight<150))requestAnimationFrame(()=>bottom.current?.scrollIntoView({block:'nearest'}));});
    c.on('message:delivered',({conversationId,messageId})=>setMessages(x=>({...x,[conversationId]:(x[conversationId]||[]).map((m:Message)=>m.id===messageId?{...m,deliveryStatus:'delivered'}:m)})));
    c.connect();return()=>{window.removeEventListener('offline',offline);window.removeEventListener('online',back);c.disconnect();socket.current=null;setOnline(false);};
- },[me]);
+ },[me?.id]);
  function resetPasswords(){setPassword('');setConfirmPassword('');setShowPassword(false);setShowConfirmation(false);}
  function switchForm(){setSignup(!signup);resetPasswords();setError('');}
  async function authenticate(e:import('react').FormEvent<HTMLFormElement>){
@@ -214,7 +268,8 @@ function App(){
 
  return el('main','shell layout'+(contact?' chat-open':''),
   el('aside','sidebar',
-   el('div','sidebar-wordmark',el('span','wordmark-name','Garbiati'),el('span','wordmark-detail','Realtime')),
+   el('div','sidebar-wordmark',el('span','wordmark-name','Farilink Community')),
+   phone&&!contact?h(Shrine):null,
    h('nav',{className:'sidebar-nav','aria-label':'Chat navigation'},h('button',{type:'button',className:'home-link','aria-current':selected?undefined:'page',onClick:goHome},h(HomeIcon),el('span','home-label','Home'))),
    h('h1',{className:'mobile-list-title',ref:mobileList,tabIndex:-1},'Conversations'),
    h('h2',{className:'section-heading'},'People'),
@@ -222,13 +277,14 @@ function App(){
    !contact&&loading?h('p',{className:'mobile-home-alert',role:'status'},'Opening conversation…'):null,
    !contact&&historyError?h('p',{className:'mobile-home-alert',role:'alert'},historyError):null,
    !people.some(p=>p.id!==me.id&&p.online)?el('p','mobile-home-alert','No one is online yet.'):null,
-  ...people.filter((p:Person)=>p.id!==me.id).map((p:Person)=>h('button',{key:p.id,type:'button',className:'person '+(contact?.id===p.id?'selected':''),disabled:!p.online&&contact?.id!==p.id&&!unread[p.id],onClick:()=>open(p)},badge(p.name),el('span','person-name',p.name,el('small','person-presence',el('i',p.online?'dot live':'dot'),p.online?'Online':'Offline')),unread[p.id]?el('span','unread-badge','New'):null)),
-  el('div','identity',badge(me.name),el('span','person-name',me.name,el('small','muted',online?'Signed in':'Reconnecting')),h('button',{type:'button',className:'quiet',onClick:logout},'Sign out'))),
+  ...people.filter((p:Person)=>p.id!==me.id).map((p:Person)=>h('button',{key:p.id,type:'button',className:'person '+(contact?.id===p.id?'selected':''),disabled:!p.online&&contact?.id!==p.id&&!unread[p.id],onClick:()=>open(p)},h(Portrait,{account:p}),el('span','person-name',p.name,el('small','person-presence',el('i',p.online?'dot live':'dot'),p.online?'Online':'Offline')),unread[p.id]?el('span','unread-badge','New'):null)),
+  el('div','identity',h(Portrait,{account:me}),el('span','person-name',me.name,el('span','screen-reader',online?'Signed in':'Reconnecting'),h('button',{className:'change-avatar',ref:changeAvatar,type:'button',onClick:()=>setChoosingAvatar(true)},'Change avatar')),h('button',{type:'button',className:'quiet sign-out',onClick:logout},'Sign out'))),
+  choosingAvatar?h(AvatarPicker,{account:me,onClose:closeAvatar,onSaved:updateProfile}):null,
   el('section','conversation',
     contact?el('header','chat-head',
       h('button',{type:'button',className:'mobile-back quiet','aria-label':'Back to conversations',onClick:()=>{goHome();requestAnimationFrame(()=>mobileList.current?.focus({preventScroll:true}));}},'‹'),
-      badge(contact.name),el('div','partner',h('h1',{ref:mobileTitle,tabIndex:-1},contact.name),el('small','muted','Private conversation')),el('span','presence',el('i',contact.online?'dot live':'dot'),contact.online?'Online':'Offline')):el('header','chat-head home-header'),
-    h('div',{className:'desk',ref:feed,onScroll:()=>{const pane=feed.current;if(pane&&pane.scrollTop<24&&pane.scrollHeight>pane.clientHeight+30&&cursor&&!busyOlder)void older();}},
+      h(Portrait,{account:contact}),el('div','partner',h('h1',{ref:mobileTitle,tabIndex:-1},contact.name),el('small','muted','Private conversation')),el('span','presence',el('i',contact.online?'dot live':'dot'),contact.online?'Online':'Offline')):el('header','chat-head home-header'),
+    !contact&&!phone&&!historyError&&!loading?h(Shrine):h('div',{className:'desk',ref:feed,onScroll:()=>{const pane=feed.current;if(pane&&pane.scrollTop<24&&pane.scrollHeight>pane.clientHeight+30&&cursor&&!busyOlder)void older();}},
       !online?h('div',{className:'alert',role:'status'},'Reconnecting… Your draft is kept.'):null,
       historyError?h('div',{className:'center',role:'alert'},historyError,id?h('button',{type:'button',onClick:()=>refresh(id)},'Try again'):null):null,
       loading?h('div',{className:'history-loading',role:'status'},'Loading messages…'):null,

@@ -55,5 +55,10 @@ async function disconnectSession(id:string) {
  io.to('s:'+id).emit('session:ended');
  await io.in('s:'+id).disconnectSockets(true);
 }
-return {disconnectSession,publish};
+function updateProfile(account:Person){
+ const listed=all.find(u=>u.id===account.id);
+ if(listed)listed.avatarId=account.avatarId;
+ io.emit('profile:changed',account);
+}
+return {disconnectSession,publish,updateProfile};
 }
