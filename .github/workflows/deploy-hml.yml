@@ -1,0 +1,53 @@
+name: Deploy HML
+
+on:
+  push:
+    branches: [HML]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: garbiati-hml
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/HML'
+    uses: ./.github/workflows/pr-checks.yml
+
+  release:
+    if: github.ref == 'refs/heads/HML'
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Configure this protected environment before merging into HML.
+    environment: hml
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      HML_PROJECT: ${{ vars.HML_PROJECT }}
+      HML_PROJECT_NUMBER: ${{ vars.HML_PROJECT_NUMBER }}
+      HML_REGION: ${{ vars.HML_REGION }}
+      HML_ARTIFACT_REPO: ${{ vars.HML_ARTIFACT_REPO }}
+      HML_SQL_INSTANCE: ${{ vars.HML_SQL_INSTANCE }}
+      HML_DB_SECRET_VERSION: ${{ vars.HML_DB_SECRET_VERSION }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: ops/deploy-hml.sh --check
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.HML_WIF_PROVIDER }}
+          service_account: ${{ vars.HML_DEPLOY_IDENTITY }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - uses: docker/setup-buildx-action@v3
+      - run: ops/deploy-hml.sh --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hml-release-receipt
+          path: .hml-receipt/release.json
+          if-no-files-found: ignore
