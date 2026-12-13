@@ -114,6 +114,22 @@ function AvatarPicker({account,onClose,onSaved}:{account:Account;onClose:()=>voi
     h('button',{type:'submit',className:'avatar-save',disabled:busy||choice===account.avatarId},busy?'Saving…':'Save avatar'))));
 }
 
+type GeneratedInvite={url:string;expiresAt:string};
+function InviteLink({invite,onClose}:{invite:GeneratedInvite;onClose:()=>void}){
+ const d=useRef<HTMLDialogElement|null>(null),link=useRef<HTMLInputElement|null>(null);
+ const [copied,setCopied]=useState(false);
+ useEffect(()=>{d.current?.showModal();},[]);
+ async function copy(){try{await navigator.clipboard.writeText(invite.url);setCopied(true);}catch{link.current?.select();}}
+ return h('dialog',{ref:d,className:'avatar-dialog invite-dialog','aria-labelledby':'invite-link-title',onCancel:(event:import('react').SyntheticEvent)=>{event.preventDefault();onClose();}},
+  h('h2',{id:'invite-link-title'},'Your invite is ready'),
+  el('p','muted','One person can use this link. It expires in 24 hours.'),
+  h('input',{ref:link,'aria-label':'Invite link',value:invite.url,readOnly:true,onFocus:()=>link.current?.select()}),
+  el('div','avatar-actions',h('button',{type:'button',className:'quiet',onClick:onClose},'Done'),h('button',{type:'button',onClick:copy},copied?'Copied':'Copy link')));
+}
+function currentInvite(){
+ const hash=window.location.hash;
+ return /^#invite=[A-Za-z0-9_-]{43}$/.test(hash)?hash.slice(8):null;
+}
 function App(){
  const [me,setMe]=useState<Account|null>(null);const [boot,setBoot]=useState(true);const [people,setPeople]=useState<Person[]>([]);
  const [selected,setSelected]=useState<Conversation|null>(null);const [messages,setMessages]=useState<Record<string,Message[]>>({});const [drafts,setDrafts]=useState<Record<string,string>>({});
@@ -158,14 +174,31 @@ function App(){
   const next={...unreadRef.current};delete next[personId];unreadRef.current=next;setUnread(next);
  }
  const [loginBusy,setLoginBusy]=useState(false),[user,setUser]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState('');
- const [signup,setSignup]=useState(false),[confirmPassword,setConfirmPassword]=useState(''),[showPassword,setShowPassword]=useState(false),[showConfirmation,setShowConfirmation]=useState(false);
+ const [inviteToken,setInviteToken]=useState(currentInvite);
+ const [canInvite,setCanInvite]=useState(false);
+ const [generatedInvite,setGeneratedInvite]=useState<GeneratedInvite|null>(null);
+ const [inviteBusy,setInviteBusy]=useState(false),[inviteError,setInviteError]=useState('');
+ const inviteTrigger=useRef<HTMLButtonElement|null>(null);
+ useEffect(()=>{
+   const receive=()=>{const code=currentInvite();if(code){setInviteToken(code);setSignup(true);window.history.replaceState(null,'',window.location.pathname+window.location.search);}};
+   receive();window.addEventListener('hashchange',receive);return()=>window.removeEventListener('hashchange',receive);
+ },[]);
+ async function generateInvite(){
+   if(inviteBusy||!canInvite)return;
+   setInviteBusy(true);setInviteError('');
+   try{setGeneratedInvite(await api<GeneratedInvite>('invitations','POST'));}
+   catch(e){setInviteError(e instanceof ApiError&&e.status===429?'Today’s invite limit is reached.':'Couldn’t generate an invite. Try again.');}
+   finally{setInviteBusy(false);}
+ }
+ function closeInvite(){setGeneratedInvite(null);requestAnimationFrame(()=>inviteTrigger.current?.focus());}
+ const [signup,setSignup]=useState(()=>Boolean(currentInvite())),[confirmPassword,setConfirmPassword]=useState(''),[showPassword,setShowPassword]=useState(false),[showConfirmation,setShowConfirmation]=useState(false);
  const [loading,setLoading]=useState(false),[historyError,setHistoryError]=useState('');const [busyOlder,setBusyOlder]=useState(false);
  const socket=useRef<ClientSocket|null>(null), active=useRef<Conversation|null>(null), feed=useRef<HTMLDivElement|null>(null), bottom=useRef<HTMLDivElement|null>(null);const generation=useRef(0);
- const reset=()=>{setChoosingAvatar(false);generation.current++;active.current=null;setMe(null);setPeople([]);setSelected(null);setMessages({});setPending({});setDrafts({});setCursor(null);setChosenFiles({});setEmojiOpen(false);setUploadError('');unreadRef.current={};setUnread({});receivedIds.current.clear();};
+ const reset=()=>{setCanInvite(false);setGeneratedInvite(null);setInviteError('');setChoosingAvatar(false);generation.current++;active.current=null;setMe(null);setPeople([]);setSelected(null);setMessages({});setPending({});setDrafts({});setCursor(null);setChosenFiles({});setEmojiOpen(false);setUploadError('');unreadRef.current={};setUnread({});receivedIds.current.clear();};
  const change=(id:string,ms:Message[])=>setMessages(m=>({...m,[id]:fold(m[id]||[],ms)}));
  const putPending=(id:string,v:Pending,remove=false)=>setPending(cur=>({...cur,[id]:remove?(cur[id]||[]).filter((i:Pending)=>i.id!==v.id):[...(cur[id]||[]).filter((i:Pending)=>i.id!==v.id),v]}));
  useEffect(()=>{document.addEventListener('pointerdown',unlockAudio);document.addEventListener('keydown',unlockAudio);return()=>{document.removeEventListener('pointerdown',unlockAudio);document.removeEventListener('keydown',unlockAudio);};},[]);
- useEffect(()=>{api<SessionPayload>('session').then(x=>setMe(x.user)).catch(()=>{}).finally(()=>setBoot(false));},[]);
+ useEffect(()=>{api<SessionPayload>('session').then(x=>{setMe(x.user);setCanInvite(Boolean(x.canInvite));}).catch(()=>{}).finally(()=>setBoot(false));},[]);
  useEffect(()=>{
    if(!me)return;const who=me.id;const c=(window as unknown as SocketWindow).io({autoConnect:false,transports:['websocket']});socket.current=c;
    c.on('connect',()=>{setOnline(navigator.onLine);if(active.current)void refresh(active.current.id);});
@@ -192,19 +225,19 @@ function App(){
    c.connect();return()=>{window.removeEventListener('offline',offline);window.removeEventListener('online',back);c.disconnect();socket.current=null;setOnline(false);};
  },[me?.id]);
  function resetPasswords(){setPassword('');setConfirmPassword('');setShowPassword(false);setShowConfirmation(false);}
- function switchForm(){setSignup(!signup);resetPasswords();setError('');}
+ function switchForm(){if(signup)setInviteToken(null);setSignup(!signup);resetPasswords();setError('');}
  async function authenticate(e:import('react').FormEvent<HTMLFormElement>){
   e.preventDefault();setError('');
   if(signup&&Array.from(password).length<6){setError('Password must have at least 6 characters.');return;}
   if(signup&&password!==confirmPassword){setError('Passwords do not match.');return;}
   setLoginBusy(true);
   try{
-   const data=await api<SessionPayload>(signup?'accounts':'session','POST',signup?{username:user,password,confirmPassword}:{username:user,password});
-   setMe(data.user);setSignup(false);resetPasswords();
+   const data=await api<SessionPayload>(signup?'accounts':'session','POST',signup?{username:user,password,confirmPassword,...(inviteToken?{inviteToken}:{})}:{username:user,password});
+   setMe(data.user);setCanInvite(Boolean(data.canInvite));setInviteToken(null);setSignup(false);resetPasswords();
   }catch(e){
    if(e instanceof ApiError&&e.status===429)setError(e.message);
    else if(signup&&e instanceof ApiError&&e.status===409)setError('That username is already taken.');
-   else if(signup&&e instanceof ApiError&&e.status===400)setError('Check the username and password.');
+   else if(signup&&e instanceof ApiError&&[400,404].includes(e.status))setError(inviteToken?'This invitation is unavailable. Ask for a new link or check your details.':'Check the username and password.');
    else if(!signup&&e instanceof ApiError&&e.status===401)setError('Invalid username or password.');
    else setError(signup?'Could not create your account. Try again.':'Could not sign in. Try again.');
   }finally{setLoginBusy(false);}
@@ -259,14 +292,14 @@ function App(){
   el('div','seal','GR'),el('footer','intro-foot','LOCAL DEMO / PRD 01')),
   h('form',{className:'login-card',onSubmit:authenticate},
    h('h2',null,signup?'Create account':'Sign in'),
-   el('p','muted',signup?'Create an account for this local demo.':(localSignup?'Sign in to your local account.':'Sign in with your demo account.')),
+   el('p','muted',signup?(inviteToken?'Choose a username and password for your invitation.':'Create an account for this local demo.'):(localSignup?'Sign in to your local account.':'Sign in with your demo account.')),
    h('label',null,'Username',h('input',{name:'username',required:true,autoComplete:'username',maxLength:64,placeholder:signup?'Choose a username':'Enter your username',value:user,onChange:(e:import('react').ChangeEvent<HTMLInputElement>)=>setUser(e.currentTarget.value)})),
    h(PasswordField,{field:'password',label:'Password',value:password,change:setPassword,visible:showPassword,toggle:()=>setShowPassword(v=>!v),signup}),
    signup?el('small','muted password-hint','At least 6 characters.'):null,
    signup?h(PasswordField,{field:'confirmPassword',label:'Confirm password',value:confirmPassword,change:setConfirmPassword,visible:showConfirmation,toggle:()=>setShowConfirmation(v=>!v),signup}):null,
    error?h('p',{className:'alert',role:'alert'},error):null,
    h('button',{type:'submit',disabled:loginBusy},loginBusy?(signup?'Creating account…':'Signing in…'):(signup?'Create account':'Sign in')),
-   localSignup?h('button',{type:'button',className:'quiet signup-link',disabled:loginBusy,onClick:switchForm},signup?'Back to sign in':'New here? Sign up'):null));
+   (localSignup||inviteToken)?h('button',{type:'button',className:'quiet signup-link',disabled:loginBusy,onClick:switchForm},signup?'Back to sign in':'New here? Sign up'):null));
 
  return el('main','shell layout'+(contact?' chat-open':''),
   el('aside','sidebar',
@@ -280,7 +313,10 @@ function App(){
    !contact&&historyError?h('p',{className:'mobile-home-alert',role:'alert'},historyError):null,
    !people.some(p=>p.id!==me.id&&p.online)?el('p','mobile-home-alert','No one is online yet.'):null,
   ...people.filter((p:Person)=>p.id!==me.id).map((p:Person)=>h('button',{key:p.id,type:'button',className:'person '+(contact?.id===p.id?'selected':''),disabled:!p.online&&contact?.id!==p.id&&!unread[p.id],onClick:()=>open(p)},h(Portrait,{account:p}),el('span','person-name',p.name,el('small','person-presence',el('i',p.online?'dot live':'dot'),p.online?'Online':'Offline')),unread[p.id]?el('span','unread-badge','New'):null)),
+  canInvite?h('button',{type:'button',className:'quiet invite-trigger',ref:inviteTrigger,disabled:inviteBusy,onClick:generateInvite},inviteBusy?'Generating…':'Generate invite'):null,
+  inviteError?h('p',{role:'alert',className:'alert'},inviteError):null,
   el('div','identity',h(Portrait,{account:me}),el('span','person-name',me.name,el('span','screen-reader',online?'Signed in':'Reconnecting'),h('button',{className:'change-avatar',ref:changeAvatar,type:'button',onClick:()=>setChoosingAvatar(true)},'Change avatar')),h('button',{type:'button',className:'quiet sign-out',onClick:logout},'Sign out'))),
+  generatedInvite?h(InviteLink,{invite:generatedInvite,onClose:closeInvite}):null,
   choosingAvatar?h(AvatarPicker,{account:me,onClose:closeAvatar,onSaved:updateProfile}):null,
   el('section','conversation',
     contact?el('header','chat-head',

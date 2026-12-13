@@ -5,6 +5,7 @@ import {hashPassword,opaque,validPassword} from './auth.ts';
 await psql(await readFile(new URL('sql/001_chat.sql',import.meta.url),'utf8'));
 if(await query('select count(*)::int from schema_migrations where version=2')!==1)await psql(await readFile(new URL('sql/002_attachments.sql',import.meta.url),'utf8'));
 if(await query('select count(*)::int from schema_migrations where version=3')!==1)await psql(await readFile(new URL('sql/003_avatars.sql',import.meta.url),'utf8'));
+if(await query('select count(*)::int from schema_migrations where version=4')!==1)await psql(await readFile(new URL('sql/004_invitations.sql',import.meta.url),'utf8'));
 const hostedAccountsFile=process.env.HOSTED_DEMO_ACCOUNTS_FILE;
 const localSeed=process.env.SEED_TEST_ACCOUNTS==='1';
 if(hostedAccountsFile&&localSeed)throw new Error('Choose one account setup mode.');

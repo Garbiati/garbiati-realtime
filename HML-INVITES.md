@@ -1,0 +1,9 @@
+# PRD 01 addendum · HML invitations
+
+A guest needs a fresh invitation link to register on the hosted HML URL. From the test issuer account, choose **Generate invite**, then **Copy link**. The guest opens the link, chooses a username and password, and signs in automatically. A used or expired link cannot create an account. Invites expire after 24 hours, with up to five issues per issuer per UTC day. A taken username does not consume the invite. Production and other hosted URLs do not enable this feature; local demo signup still works.
+
+To enable the feature on HML, set the GitHub `hml` environment variable `HML_INVITE_ISSUER` to the designated existing synthetic username. It is empty by default; no registration is enabled by merely merging code. Rollout uses the existing Cloud SQL database with additive migration 004. Roll back by restoring the previous app revision; do not remove the tables or reset the database.
+
+The shared URL uses a fragment; the app removes it from the address bar when read and only sends the token in the signup body. The database stores the token hash, not the link. The server verifies the authenticated issuer, uses a database quota for issuance, and enforces one use atomically with account and session creation. Hosted redemption has a bounded process-level attempt budget before expensive verification. The raw forwarded IP header is not trusted and is not an account identity. A per-client edge limit may be added later, after the proxy boundary is verified. This is not a protection against volumetric traffic.
+
+Run `test/invites.mjs` against an isolated loopback stack configured with a synthetic HTTPS HML origin and disposable credentials. Never print real invitations, credentials, or request bodies.

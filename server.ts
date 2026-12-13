@@ -23,7 +23,7 @@ for(const [url,[path,mime]] of Object.entries(files)){
 web.addHook('onSend',async(_req,reply,payload)=>{reply.header('X-Content-Type-Options','nosniff');reply.header('Referrer-Policy','no-referrer');reply.header('Content-Security-Policy',"default-src 'self'; img-src 'self'; connect-src 'self' "+origin.replace(/^http/,'ws')+"; frame-ancestors 'none'");return payload;});
 web.addHook('preHandler',async(req,reply)=>{if(req.url.startsWith('/api/')&&!['GET','HEAD'].includes(req.method)&&req.headers.origin!==origin)return fail(reply,403,'Request refused');});
 web.setErrorHandler((err,req,reply)=>{const error=payload(err);console.error(JSON.stringify({event:'http:error',code:typeof error.code==='string'?error.code:'internal',requestId:req.id}));fail(reply,error.statusCode===413?413:error.statusCode===415?415:error.statusCode===400?400:500,'Request failed');});
-if(await query("select count(*)::int from schema_migrations where version in (2,3)")!==2)throw new Error('Setup is not ready');
+if(await query("select count(*)::int from schema_migrations where version in (2,3,4)")!==3)throw new Error('Setup is not ready');
 const all=await query<Person[]>("select coalesce(json_agg(row_to_json(x)),'[]') from (select id,display_name as name,avatar_id as \"avatarId\" from users order by display_name)x");
 web.get('/api/health',async()=>({ready:await query('select to_json(true)')===true}));
 
