@@ -44,6 +44,8 @@ function Eye({visible}:{visible:boolean}){
   h('circle',{cx:10,cy:10,r:2.2,stroke:'currentColor',strokeWidth:1.3}),
   visible?h('path',{d:'M3 3l14 14',stroke:'currentColor',strokeWidth:1.3,strokeLinecap:'round'}):null);
 }
+const localSignup=window.location.protocol==='http:'&&window.location.hostname==='localhost';
+
 function PasswordField({field,label,value,change,visible,toggle,signup}:{field:string;label:string;value:string;change:(v:string)=>void;visible:boolean;toggle:()=>void;signup:boolean}){
  const id='account-'+field;
  return el('div','password-field',
@@ -203,14 +205,14 @@ function App(){
   el('div','seal','GR'),el('footer','intro-foot','LOCAL DEMO / PRD 01')),
   h('form',{className:'login-card',onSubmit:authenticate},
    h('h2',null,signup?'Create account':'Sign in'),
-   el('p','muted',signup?'Create an account for this local demo.':'Sign in to your local account.'),
+   el('p','muted',signup?'Create an account for this local demo.':(localSignup?'Sign in to your local account.':'Sign in with your demo account.')),
    h('label',null,'Username',h('input',{name:'username',required:true,autoComplete:'username',maxLength:64,placeholder:signup?'Choose a username':'Enter your username',value:user,onChange:(e:import('react').ChangeEvent<HTMLInputElement>)=>setUser(e.currentTarget.value)})),
    h(PasswordField,{field:'password',label:'Password',value:password,change:setPassword,visible:showPassword,toggle:()=>setShowPassword(v=>!v),signup}),
    signup?el('small','muted password-hint','At least 6 characters.'):null,
    signup?h(PasswordField,{field:'confirmPassword',label:'Confirm password',value:confirmPassword,change:setConfirmPassword,visible:showConfirmation,toggle:()=>setShowConfirmation(v=>!v),signup}):null,
    error?h('p',{className:'alert',role:'alert'},error):null,
    h('button',{type:'submit',disabled:loginBusy},loginBusy?(signup?'Creating account…':'Signing in…'):(signup?'Create account':'Sign in')),
-   h('button',{type:'button',className:'quiet signup-link',disabled:loginBusy,onClick:switchForm},signup?'Back to sign in':'New here? Sign up')));
+   localSignup?h('button',{type:'button',className:'quiet signup-link',disabled:loginBusy,onClick:switchForm},signup?'Back to sign in':'New here? Sign up'):null));
 
  return el('main','shell layout'+(contact?' chat-open':''),
   el('aside','sidebar',
