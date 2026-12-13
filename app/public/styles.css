@@ -132,3 +132,10 @@
  .avatar-dialog{width:100%;max-width:none;margin:auto 0 0;border-radius:8px 8px 0 0;max-height:calc(100dvh - 24px);padding-bottom:max(17px,env(safe-area-inset-bottom))}
  .avatar-actions button{min-height:44px}
 }
+
+.invite-trigger{align-self:stretch;margin-top:12px}
+.invite-dialog{min-width:0}
+.invite-dialog>input{width:100%;margin:16px 0;min-height:44px;font-size:16px}
+
+.login-wordmark{max-width:100%;font-size:clamp(20px,2.3vw,31px);color:#e1c394}
+@media(max-width:690px){.login-wordmark{font-size:18px}}

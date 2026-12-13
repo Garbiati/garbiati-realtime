@@ -81,6 +81,10 @@ digest=$(jq -er '."containerimage.digest" | select(test("^sha256:[a-f0-9]{64}$")
 image="$repo@$digest"
 
 envs="APP_ORIGIN=$origin,PGHOST=/cloudsql/$connection,PGUSER=$user,PGDATABASE=$database"
+invite_issuer=${HML_INVITE_ISSUER:-}
+if [[ -n "$invite_issuer" && ! "$invite_issuer" =~ ^[a-z][a-z0-9_-]{1,31}$ ]]; then fail 'Invalid HML_INVITE_ISSUER.'; fi
+app_envs="$envs"
+if [[ -n "$invite_issuer" ]]; then app_envs="$envs,FARILINK_INVITE_ISSUER=$invite_issuer"; fi
 db_binding="PGPASSWORD=$db_secret:$HML_DB_SECRET_VERSION"
 common_job=(--image "$image" --tasks 1 --parallelism 1 --max-retries 0 --task-timeout 120s
   --cpu 1 --memory 512Mi --command node --args setup.ts --set-cloudsql-instances "$connection")
@@ -116,7 +120,7 @@ run deploy "$service" --image "$image" --revision-suffix "$suffix" \
   --service-account "$app_identity" --execution-environment gen2 \
   --port 8080 --cpu 1 --memory 512Mi --timeout 300s \
   --min 0 --max 1 --concurrency 40 --ingress all --add-cloudsql-instances "$connection" \
-  --command node --args server.ts --set-env-vars "$envs" --set-secrets "$db_binding" \
+  --command node --args server.ts --set-env-vars "$app_envs" --set-secrets "$db_binding" \
   "${new_flags[@]}"
 
 run revisions describe "$revision" --format=json |
