@@ -285,14 +285,13 @@ function App(){
   requestAnimationFrame(()=>{draftInput.current?.focus();draftInput.current?.setSelectionRange(start+emoji.length,start+emoji.length);});
  }
  const id=selected?.id;const contact=selected?people.find(x=>x.id===selected.person.id)||selected.person:null;
- if(boot)return el('main','shell',el('div','center','Opening local demo…'));
+ if(boot)return el('main','shell',el('div','center','Opening Farilink…'));
  if(!me)return el('main','shell login',
-  el('section','intro',el('div','brand',el('span','sigil','GR'),'Garbiati Realtime'),
-  el('div','lede',el('p','eyebrow','Private messaging'),h('h1',null,'A quiet place',h('br'),'to talk.'),el('p','muted','See who’s online and start a private conversation.')),
-  el('div','seal','GR'),el('footer','intro-foot','LOCAL DEMO / PRD 01')),
+  el('section','intro',el('div','login-wordmark wordmark-name','Farilink Community'),
+  el('div','lede',el('p','eyebrow','Private messaging'),h('h1',null,'A quiet place',h('br'),'to talk.'),el('p','muted','See who’s online and start a private conversation.'))),
   h('form',{className:'login-card',onSubmit:authenticate},
    h('h2',null,signup?'Create account':'Sign in'),
-   el('p','muted',signup?(inviteToken?'Choose a username and password for your invitation.':'Create an account for this local demo.'):(localSignup?'Sign in to your local account.':'Sign in with your demo account.')),
+   el('p','muted',signup?(inviteToken?'Choose a username and password for your invitation.':'Create an account for this local demo.'):'Sign in to your Farilink account.'),
    h('label',null,'Username',h('input',{name:'username',required:true,autoComplete:'username',maxLength:64,placeholder:signup?'Choose a username':'Enter your username',value:user,onChange:(e:import('react').ChangeEvent<HTMLInputElement>)=>setUser(e.currentTarget.value)})),
    h(PasswordField,{field:'password',label:'Password',value:password,change:setPassword,visible:showPassword,toggle:()=>setShowPassword(v=>!v),signup}),
    signup?el('small','muted password-hint','At least 6 characters.'):null,

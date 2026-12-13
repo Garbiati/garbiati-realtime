@@ -33,6 +33,17 @@ try{
   return {evaluate,until,call,browserContextId,on};}
  if(signupOnly){
   const page=await open();
+  await check('Farilink sign-in branding is consistent on desktop and mobile',async()=>{
+   await page.until('!!document.querySelector(".login-card")');
+   for(const width of [1184,390]){
+    await page.call('Emulation.setDeviceMetricsOverride',{width,height:780,deviceScaleFactor:1,mobile:width===390});
+    assert.equal(await page.evaluate('document.title'),'Farilink Community');
+    assert.equal(await page.evaluate('document.querySelector(".login-wordmark").innerText'),'Farilink Community');
+    assert.equal(await page.evaluate('document.querySelector(".login-wordmark").getBoundingClientRect().width>0'),true);
+    assert.equal(await page.evaluate('/Local Demo|Garbiati Realtime/i.test(document.body.innerText) || !!document.querySelector(".login .sigil, .login .seal")'),false);
+   }
+   await page.call('Emulation.setDeviceMetricsOverride',{width:1184,height:748,deviceScaleFactor:1,mobile:false});
+  });
   const name='Signup '+Date.now().toString(36), password='123456';
   const form=(field,value,tab=page)=>tab.evaluate('('+((n,v)=>{
    const input=document.querySelector('input[name="'+n+'"]');
