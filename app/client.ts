@@ -347,13 +347,13 @@ function App(){
  }
  const version=document.querySelector<HTMLMetaElement>('meta[name=farilink-build]')?.content;
  const id=selected?.id;const contact=selected?people.find(x=>x.id===selected.person.id)||selected.person:null;
- if(boot)return el('main','shell',el('div','center','Opening Farilink…'));
+ if(boot)return el('main','shell',el('div','center','Opening Firelink…'));
  if(!me)return el('main','shell login',
-  el('section','intro',el('div','login-wordmark wordmark-name','Farilink Community'),
+  el('section','intro',el('div','login-wordmark wordmark-name','Firelink Community'),
   el('div','lede',el('p','eyebrow','Private messaging'),h('h1',null,'A quiet place',h('br'),'to talk.'),el('p','muted','See who’s online and start a private conversation.'))),
   h('form',{className:'login-card',onSubmit:authenticate},
    h('h2',null,signup?'Create account':'Sign in'),
-   el('p','muted',signup?(inviteToken?'Choose a username and password for your invitation.':'Create an account for this local demo.'):'Sign in to your Farilink account.'),
+   el('p','muted',signup?(inviteToken?'Choose a username and password for your invitation.':'Create an account for this local demo.'):'Sign in to your Firelink account.'),
    h('label',null,'Username',h('input',{name:'username',required:true,autoComplete:'username',maxLength:64,placeholder:signup?'Choose a username':'Enter your username',value:user,onChange:(e:import('react').ChangeEvent<HTMLInputElement>)=>setUser(e.currentTarget.value)})),
    h(PasswordField,{field:'password',label:'Password',value:password,change:setPassword,visible:showPassword,toggle:()=>setShowPassword(v=>!v),signup}),
    signup?el('small','muted password-hint','At least 6 characters.'):null,
@@ -364,7 +364,7 @@ function App(){
 
  return el('main','shell layout'+(contact?' chat-open':''),
   el('aside','sidebar',
-   el('div','sidebar-wordmark',el('span','wordmark-name','Farilink Community')),
+   el('div','sidebar-wordmark',el('span','wordmark-name','Firelink Community')),
    phone&&!contact?h(Shrine):null,
    h('nav',{className:'sidebar-nav','aria-label':'Chat navigation'},h('button',{type:'button',className:'home-link','aria-current':selected?undefined:'page',onClick:goHome},h(HomeIcon),el('span','home-label','Home'))),
    h('h1',{className:'mobile-list-title',ref:mobileList,tabIndex:-1},'Conversations'),
