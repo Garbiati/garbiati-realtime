@@ -33,6 +33,7 @@ jobs:
       HML_REGION: ${{ vars.HML_REGION }}
       HML_ARTIFACT_REPO: ${{ vars.HML_ARTIFACT_REPO }}
       HML_SQL_INSTANCE: ${{ vars.HML_SQL_INSTANCE }}
+      HML_RELEASE_BASE: ${{ vars.HML_RELEASE_BASE }}
       HML_INVITE_ISSUER: ${{ vars.HML_INVITE_ISSUER }}
       HML_DB_SECRET_VERSION: ${{ vars.HML_DB_SECRET_VERSION }}
     steps:

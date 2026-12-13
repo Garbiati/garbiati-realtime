@@ -11,3 +11,7 @@ Run `test/invites.mjs` against an isolated loopback stack configured with a synt
 ## PRD 01 final acceptance
 
 Use the public HTTPS HML origin and two independent browsers on different networks. Confirm the sign-in page and browser title show Farilink Community, with no GR monogram or Local Demo label. Sign in as the issuer, generate one invitation, and open it as the guest. Create a distinct account, confirm both users appear online, exchange a private message in each direction, and reopen the conversation to confirm the same history without duplicates. Record the deployed SHA and the result without publishing the invitation, test passwords, or private message text. Only after this acceptance should the exact tested version be considered for production and release tag v0.1.
+
+## Build label
+
+The sidebar shows the deployment label, not the Git release tag. HML defaults to the series `0.1`, optionally set by the environment variable `HML_RELEASE_BASE`. The GitHub workflow sends `<major>.<minor>.<run number>.<attempt>` with channel `HML`, records it in the release receipt and leaves rolled-back revisions with their original labels. Failed runs may leave gaps. Local runs without release metadata show `Local build`. Production, when configured separately, can set runtime metadata without rebuilding the image; HML settings do not enable or deploy anything in production.

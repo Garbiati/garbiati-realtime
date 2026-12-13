@@ -149,6 +149,10 @@ try{
  const once=(txt)=>'Array.from(document.querySelectorAll(".bubble")).filter(x=>x.textContent==='+JSON.stringify(txt)+').length===1';
  await check('Invalid sign-in does not disclose the account',async()=>{await sign(C,'someone-not-a-fixture','wrong');await C.until('document.body.innerText.includes("Invalid username or password")');});
  await check('Three accounts log in and presence appears',async()=>{await Promise.all([sign(A,'alessandro'),sign(A2,'alessandro'),sign(B,'bruno'),sign(C,'cristiano')]);await A.until('document.body.innerText.includes("Bruno")');await B.until('document.body.innerText.includes("Alessandro")');await C.until('document.body.innerText.includes("Bruno")');});
+ await check('The sidebar shows the server-provided build label',async()=>{
+  const expected=process.env.EXPECTED_RELEASE_LABEL||'Local build';
+  assert.equal(await A.evaluate('document.querySelector(".release-label")?.textContent'),expected);
+ });
  await check('Avatar changes sync to the second profile and other signed-in contacts',async()=>{
   const current=await A.evaluate('fetch("/api/session").then(r=>r.json()).then(x=>x.user.avatarId)');
   const choice=current==='scout'?'smith':'scout';const path='/assets/avatar-'+choice+'-v1.webp';

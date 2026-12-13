@@ -139,3 +139,5 @@
 
 .login-wordmark{max-width:100%;font-size:clamp(20px,2.3vw,31px);color:#e1c394}
 @media(max-width:690px){.login-wordmark{font-size:18px}}
+
+.release-label{padding:0 4px;color:var(--muted);font-size:11px;letter-spacing:.03em;font-variant-numeric:tabular-nums}

@@ -67,6 +67,14 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 run_id=${GITHUB_RUN_ID:-0}
 attempt=${GITHUB_RUN_ATTEMPT:-0}
+run_number=${GITHUB_RUN_NUMBER:-0}
+release_base=${HML_RELEASE_BASE:-0.1}
+[[ "$release_base" =~ ^[0-9]{1,4}\.[0-9]{1,4}$ ]] || fail 'Invalid HML_RELEASE_BASE.'
+build_version=""
+if [[ "$mode" == --release ]]; then
+  [[ "$run_number" =~ ^[1-9][0-9]{0,11}$ && "$attempt" =~ ^[1-9][0-9]{0,5}$ ]] || fail 'Invalid workflow build sequence.'
+  build_version="$release_base.$run_number.$attempt"
+fi
 [[ "$run_id" =~ ^[0-9]+$ && "$attempt" =~ ^[0-9]+$ ]] || fail 'Invalid run ID.'
 suffix="r$(openssl rand -hex 6)"
 nonce="${sha:0:12}-$run_id-$attempt-$suffix"
@@ -84,7 +92,8 @@ envs="APP_ORIGIN=$origin,PGHOST=/cloudsql/$connection,PGUSER=$user,PGDATABASE=$d
 invite_issuer=${HML_INVITE_ISSUER:-}
 if [[ -n "$invite_issuer" && ! "$invite_issuer" =~ ^[a-z][a-z0-9_-]{1,31}$ ]]; then fail 'Invalid HML_INVITE_ISSUER.'; fi
 app_envs="$envs"
-if [[ -n "$invite_issuer" ]]; then app_envs="$envs,FARILINK_INVITE_ISSUER=$invite_issuer"; fi
+if [[ -n "$invite_issuer" ]]; then app_envs+=",FARILINK_INVITE_ISSUER=$invite_issuer"; fi
+if [[ -n "$build_version" ]]; then app_envs+=",FARILINK_BUILD_VERSION=$build_version,FARILINK_RELEASE_CHANNEL=HML"; fi
 db_binding="PGPASSWORD=$db_secret:$HML_DB_SECRET_VERSION"
 common_job=(--image "$image" --tasks 1 --parallelism 1 --max-retries 0 --task-timeout 120s
   --cpu 1 --memory 512Mi --command node --args setup.ts --set-cloudsql-instances "$connection")
@@ -137,7 +146,11 @@ probe() {
     headers=(-H "Authorization: Bearer $(gcloud_target auth print-identity-token)")
   fi
   curl --fail --silent --show-error --connect-timeout 8 --max-time 20 --retry 3 --retry-delay 2 \
-    "${headers[@]}" "$1/api/health" | jq -e '.ready == true' >/dev/null
+    "${headers[@]}" "$1/api/health" | jq -e '.ready == true' >/dev/null || return 1
+  if [[ -n "$build_version" ]]; then
+    curl --fail --silent --show-error --connect-timeout 8 --max-time 20 "${headers[@]}" "$1/" |
+      grep -F 'name="farilink-build" content="'"$build_version"' · HML"' >/dev/null || return 1
+  fi
 }
 if [[ "$existing" == 1 ]]; then
   tagged=$(run services describe "$service" --format=json |
@@ -166,8 +179,8 @@ fi
 
 mkdir -p .hml-receipt
 jq -n --arg sha "$sha" --arg tree "$tree" --arg image "$image" --arg revision "$revision" \
-  --arg origin "$origin" --arg rollback "$before" --arg run "${GITHUB_SERVER_URL:-}/${GITHUB_REPOSITORY:-}/actions/runs/$run_id" \
-  '{sha:$sha,tree:$tree,image:$image,revision:$revision,origin:$origin,rollbackRevision:$rollback,run:$run,readiness:"passed"}' \
+  --arg origin "$origin" --arg version "$build_version" --arg rollback "$before" --arg run "${GITHUB_SERVER_URL:-}/${GITHUB_REPOSITORY:-}/actions/runs/$run_id" \
+  '{sha:$sha,tree:$tree,image:$image,revision:$revision,origin:$origin,version:$version,rollbackRevision:$rollback,run:$run,readiness:"passed"}' \
   > .hml-receipt/release.json
 if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
   {

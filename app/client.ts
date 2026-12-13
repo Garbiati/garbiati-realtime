@@ -284,6 +284,7 @@ function App(){
   if(text.length<=4000)setDrafts(d=>({...d,[id]:text}));setEmojiOpen(false);
   requestAnimationFrame(()=>{draftInput.current?.focus();draftInput.current?.setSelectionRange(start+emoji.length,start+emoji.length);});
  }
+ const version=document.querySelector<HTMLMetaElement>('meta[name=farilink-build]')?.content;
  const id=selected?.id;const contact=selected?people.find(x=>x.id===selected.person.id)||selected.person:null;
  if(boot)return el('main','shell',el('div','center','Opening Farilink…'));
  if(!me)return el('main','shell login',
@@ -314,7 +315,7 @@ function App(){
   ...people.filter((p:Person)=>p.id!==me.id).map((p:Person)=>h('button',{key:p.id,type:'button',className:'person '+(contact?.id===p.id?'selected':''),disabled:!p.online&&contact?.id!==p.id&&!unread[p.id],onClick:()=>open(p)},h(Portrait,{account:p}),el('span','person-name',p.name,el('small','person-presence',el('i',p.online?'dot live':'dot'),p.online?'Online':'Offline')),unread[p.id]?el('span','unread-badge','New'):null)),
   canInvite?h('button',{type:'button',className:'quiet invite-trigger',ref:inviteTrigger,disabled:inviteBusy,onClick:generateInvite},inviteBusy?'Generating…':'Generate invite'):null,
   inviteError?h('p',{role:'alert',className:'alert'},inviteError):null,
-  el('div','identity',h(Portrait,{account:me}),el('span','person-name',me.name,el('span','screen-reader',online?'Signed in':'Reconnecting'),h('button',{className:'change-avatar',ref:changeAvatar,type:'button',onClick:()=>setChoosingAvatar(true)},'Change avatar')),h('button',{type:'button',className:'quiet sign-out',onClick:logout},'Sign out'))),
+  el('div','identity',h(Portrait,{account:me}),el('span','person-name',me.name,el('span','screen-reader',online?'Signed in':'Reconnecting'),h('button',{className:'change-avatar',ref:changeAvatar,type:'button',onClick:()=>setChoosingAvatar(true)},'Change avatar')),h('button',{type:'button',className:'quiet sign-out',onClick:logout},'Sign out')),version?el('footer','release-label',version):null),
   generatedInvite?h(InviteLink,{invite:generatedInvite,onClose:closeInvite}):null,
   choosingAvatar?h(AvatarPicker,{account:me,onClose:closeAvatar,onSaved:updateProfile}):null,
   el('section','conversation',
