@@ -1,4 +1,5 @@
-export type Account = { id: string; name: string };
+export type AvatarId = 'scout' | 'smith' | 'healer' | 'scholar' | 'warden' | 'minstrel';
+export type Account = { id: string; name: string; avatarId: AvatarId };
 export type Presence = Account & { online: boolean };
 export type DeliveryStatus = 'saved' | 'delivered';
 export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
