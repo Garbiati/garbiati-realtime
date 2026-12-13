@@ -5,3 +5,6 @@ node_modules
 test-results
 preview-prd01
 *.zip
+
+gha-creds-*.json
+.hml-receipt/
