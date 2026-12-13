@@ -7,12 +7,16 @@ import {registerIdentity} from './backend/identity/index.ts';
 import {registerConversations} from './backend/conversations/index.ts';
 import {registerAttachments} from './backend/attachments/index.ts';
 import {registerPresence} from './backend/presence/index.ts';
+import {releaseBadge} from './backend/release.ts';
 const port=Number(process.env.PORT||4173), origin=process.env.APP_ORIGIN||'http://localhost:'+port;
 const listen=process.env.LISTEN_HOST||'127.0.0.1';
 const web=Fastify({logger:false,bodyLimit:24000});
 const io=new Server(web.server,{maxHttpBufferSize:22000,allowRequest:(req,cb)=>cb(null,req.headers.origin===origin),transports:['websocket'],serveClient:true});
 const avatarFiles=['scout','smith','healer','scholar','warden','minstrel'];
-const files:Record<string,[string,string]>={'/':['index.html','text/html; charset=utf-8'],'/styles.css':['styles.css','text/css; charset=utf-8'],'/client.js':['client.js','application/javascript; charset=utf-8'],'/assets/gothic-arch.webp':['assets/gothic-arch.webp','image/webp'],'/assets/cinzel.woff':['assets/cinzel.woff','font/woff'],'/assets/inter.woff':['assets/inter.woff','font/woff']};
+const badge=releaseBadge(process.env.FARILINK_BUILD_VERSION,process.env.FARILINK_RELEASE_CHANNEL,origin);
+const entry=(await readFile(new URL('app/public/index.html',import.meta.url),'utf8')).replace('name="farilink-build" content=""','name="farilink-build" content="'+badge+'"');
+web.get('/',async(_req,reply)=>reply.type('text/html; charset=utf-8').header('Cache-Control','no-store').send(entry));
+const files:Record<string,[string,string]>={'/assets/emoji-17.json':['assets/emoji-17.json','application/json; charset=utf-8'],'/assets/emoji-license.txt':['assets/emoji-license.txt','text/plain; charset=utf-8'],'/styles.css':['styles.css','text/css; charset=utf-8'],'/client.js':['client.js','application/javascript; charset=utf-8'],'/assets/gothic-arch.webp':['assets/gothic-arch.webp','image/webp'],'/assets/cinzel.woff':['assets/cinzel.woff','font/woff'],'/assets/inter.woff':['assets/inter.woff','font/woff']};
 for(const id of avatarFiles)files['/assets/avatar-'+id+'-v1.webp']=['assets/avatar-'+id+'-v1.webp','image/webp'];
 for(const size of [960,1440])for(const ext of ['webp','avif']){const path='assets/shrine-v1-'+size+'.'+ext;files['/'+path]=[path,'image/'+ext];}
 for(const [url,[path,mime]] of Object.entries(files)){
