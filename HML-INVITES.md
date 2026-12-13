@@ -10,7 +10,7 @@ Run `test/invites.mjs` against an isolated loopback stack configured with a synt
 
 ## PRD 01 final acceptance
 
-Use the public HTTPS HML origin and two independent browsers on different networks. Confirm the sign-in page and browser title show Farilink Community, with no GR monogram or Local Demo label. Sign in as the issuer, generate one invitation, and open it as the guest. Create a distinct account, confirm both users appear online, exchange a private message in each direction, and reopen the conversation to confirm the same history without duplicates. Record the deployed SHA and the result without publishing the invitation, test passwords, or private message text. Only after this acceptance should the exact tested version be considered for production and release tag v0.1.
+Use the public HTTPS HML origin and two independent browsers on different networks. Confirm the sign-in page and browser title show Firelink Community, with no GR monogram or Local Demo label. Sign in as the issuer, generate one invitation, and open it as the guest. Create a distinct account, confirm both users appear online, exchange a private message in each direction, and reopen the conversation to confirm the same history without duplicates. Record the deployed SHA and the result without publishing the invitation, test passwords, or private message text. Only after this acceptance should the exact tested version be considered for production and release tag v0.1.
 
 ## Build label
 

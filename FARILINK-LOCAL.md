@@ -1,4 +1,4 @@
-# PRD 01 addendum: Farilink Home and avatars
+# PRD 01 addendum: Firelink Home and avatars
 
 The Shrine is a responsive Home-only scene. The six original characters appear only as selectable profile portraits. The private chat, message history, and presence rules are unchanged. No full-body figures, shared room, animation, or game files are included.
 

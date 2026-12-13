@@ -33,12 +33,12 @@ try{
   return {evaluate,until,call,browserContextId,on};}
  if(signupOnly){
   const page=await open();
-  await check('Farilink sign-in branding is consistent on desktop and mobile',async()=>{
+  await check('Firelink sign-in branding is consistent on desktop and mobile',async()=>{
    await page.until('!!document.querySelector(".login-card")');
    for(const width of [1184,390]){
     await page.call('Emulation.setDeviceMetricsOverride',{width,height:780,deviceScaleFactor:1,mobile:width===390});
-    assert.equal(await page.evaluate('document.title'),'Farilink Community');
-    assert.equal(await page.evaluate('document.querySelector(".login-wordmark").innerText'),'Farilink Community');
+    assert.equal(await page.evaluate('document.title'),'Firelink Community');
+    assert.equal(await page.evaluate('document.querySelector(".login-wordmark").innerText'),'Firelink Community');
     assert.equal(await page.evaluate('document.querySelector(".login-wordmark").getBoundingClientRect().width>0'),true);
     assert.equal(await page.evaluate('/Local Demo|Garbiati Realtime/i.test(document.body.innerText) || !!document.querySelector(".login .sigil, .login .seal")'),false);
    }
@@ -77,6 +77,7 @@ try{
    await form('confirmPassword',password);await submit();
    await page.until('document.querySelector(".identity")?.textContent.includes('+JSON.stringify(name)+')');
    await page.until('document.querySelector(".identity")?.textContent.includes("Signed in")');
+   assert.equal(await page.evaluate('document.querySelector(".sidebar-wordmark .wordmark-name").textContent'),'Firelink Community');
    assert.equal(await page.evaluate('fetch("/api/session").then(r=>r.status)'),200);
   });
   await check('Profile rejects invalid choices and saves only the authenticated account’s avatar',async()=>{
@@ -163,7 +164,7 @@ try{
   const peer=buttons('AlessandroOnline');
   await B.until('('+peer+')?.querySelector("img")?.getAttribute("src")==='+JSON.stringify(path));
   const shot=await A2.call('Page.captureScreenshot',{format:'png'});
-  await writeFile(join(report,'farilink-home.png'),Buffer.from(shot.data,'base64'));
+  await writeFile(join(report,'firelink-home.png'),Buffer.from(shot.data,'base64'));
  });
  await check('Alessandro and Bruno open the same private conversation',()=>Promise.all([person(A,'Bruno'),person(A2,'Bruno'),person(B,'Alessandro')]));
  const text='PR1 witness '+new Date().toISOString();
@@ -331,7 +332,7 @@ try{
     await A.until('document.querySelector(".avatar-dialog")?.open');
     const fit=await A.evaluate('(()=>{const r=document.querySelector(".avatar-dialog").getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1;})()');
     assert.equal(fit,true);
-    if(width===390){const shot=await A.call('Page.captureScreenshot',{format:'png'});await writeFile(join(report,'farilink-picker-mobile.png'),Buffer.from(shot.data,'base64'));}
+    if(width===390){const shot=await A.call('Page.captureScreenshot',{format:'png'});await writeFile(join(report,'firelink-picker-mobile.png'),Buffer.from(shot.data,'base64'));}
     await A.evaluate('document.querySelector(".avatar-actions .quiet").click()');
     await A.until('!document.querySelector(".avatar-dialog")');
     await person(A,'Bruno');
