@@ -3,6 +3,7 @@ import {query,arg} from '../../db.ts';
 import {digest,opaque,hashPassword,validPassword,readCookie,cookie} from '../../auth.ts';
 import {createAttemptLimit,isInviteToken,issueInvite,redeemInvite} from './invitations.ts';
 import {fail,type Input,type Person} from '../contracts.ts';
+import {isProductionChatOrigin,validIssuerUsername} from './production.ts';
 
 const avatars=new Set(['scout','smith','healer','scholar','warden','minstrel']);
 export type Session=Person & {sid:string;expires:string;username:string};
@@ -17,7 +18,9 @@ const host=new URL(origin);
 const secureCookie=host.protocol==='https:';
 const localSignup=host.protocol==='http:'&&host.hostname==='localhost';
 const configuredIssuer=process.env.FARILINK_INVITE_ISSUER??'';
-const issuer=/^[a-z][a-z0-9_-]{1,31}$/.test(configuredIssuer)&&(localSignup||(secureCookie&&/^garbiati-chat-hml-[0-9]+\.us-central1\.run\.app$/.test(host.hostname)))?configuredIssuer:'';
+const hostedHml=secureCookie&&/^garbiati-chat-hml-[0-9]+[.]us-central1[.]run[.]app$/.test(host.hostname);
+const hostedProduction=process.env.FARILINK_RELEASE_CHANNEL==='Production'&&isProductionChatOrigin(host);
+const issuer=validIssuerUsername(configuredIssuer)&&(localSignup||hostedHml||hostedProduction)?configuredIssuer:'';
 const canInvite=(username:string)=>Boolean(issuer)&&username===issuer;
 const localAttempts=createAttemptLimit(10,30_000);
 const inviteAttempts=createAttemptLimit(24,60_000,1);
