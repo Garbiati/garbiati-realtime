@@ -1,18 +1,40 @@
+import {isProductionChatOrigin,validIssuerUsername} from './backend/identity/production.ts';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {dirname,resolve} from 'node:path';
 import {query,psql,arg} from './db.ts';
 import {hashPassword,opaque,validPassword} from './auth.ts';
+const hostedAccountsFile=process.env.HOSTED_DEMO_ACCOUNTS_FILE;
+const localSeed=process.env.SEED_TEST_ACCOUNTS==='1';
+const productionPasswordFile=process.env.FIRELINK_PROD_BOOTSTRAP_PASSWORD_FILE;
+const productionOrigin=isProductionChatOrigin(new URL(process.env.APP_ORIGIN??'http://localhost'));
+if(Number(Boolean(hostedAccountsFile))+Number(localSeed)+Number(Boolean(productionPasswordFile))>1)throw new Error('Choose one account setup mode.');
+if((productionOrigin||process.env.FARILINK_RELEASE_CHANNEL==='Production')&&(localSeed||hostedAccountsFile))throw new Error('Demo accounts are not allowed in production.');
+if(productionPasswordFile&&(!productionOrigin||process.env.FARILINK_RELEASE_CHANNEL!=='Production'))throw new Error('Owner bootstrap is restricted to the production HTTPS origin.');
+if(hostedAccountsFile&&new URL(process.env.APP_ORIGIN??'http://localhost').protocol!=='https:')throw new Error('Hosted account setup requires HTTPS.');
 await psql(await readFile(new URL('sql/001_chat.sql',import.meta.url),'utf8'));
 if(await query('select count(*)::int from schema_migrations where version=2')!==1)await psql(await readFile(new URL('sql/002_attachments.sql',import.meta.url),'utf8'));
 if(await query('select count(*)::int from schema_migrations where version=3')!==1)await psql(await readFile(new URL('sql/003_avatars.sql',import.meta.url),'utf8'));
 if(await query('select count(*)::int from schema_migrations where version=4')!==1)await psql(await readFile(new URL('sql/004_invitations.sql',import.meta.url),'utf8'));
-const hostedAccountsFile=process.env.HOSTED_DEMO_ACCOUNTS_FILE;
-const localSeed=process.env.SEED_TEST_ACCOUNTS==='1';
-if(hostedAccountsFile&&localSeed)throw new Error('Choose one account setup mode.');
-if(hostedAccountsFile&&new URL(process.env.APP_ORIGIN??'http://localhost').protocol!=='https:')throw new Error('Hosted account setup requires HTTPS.');
 if(localSeed)await seedTestAccounts();
 if(hostedAccountsFile)await seedHostedAccounts(hostedAccountsFile);
+if(productionPasswordFile)await bootstrapProductionOwner(productionPasswordFile);
 console.log('Database is ready');
+
+async function bootstrapProductionOwner(path:string){
+ const productionIssuer=process.env.FARILINK_INVITE_ISSUER??'';
+ if(!validIssuerUsername(productionIssuer))throw new Error('Choose a valid username for the production owner.');
+ const displayName=process.env.FIRELINK_PROD_OWNER_DISPLAY_NAME??productionIssuer;
+ if(!displayName.trim()||displayName.length>64||/[\u0000-\u001f\u007f]/u.test(displayName))throw new Error('Invalid display name.');
+ const password=(await readFile(path,'utf8')).trimEnd();
+ if(!/^[-_a-zA-Z0-9]{24,128}$/.test(password))throw new Error('Invalid production bootstrap credential.');
+ const current=await query<{passwordHash:string}|null>('select row_to_json(x) from (select password_hash as "passwordHash" from users where username='+arg(1)+') x',productionIssuer);
+ if(current){
+  if(!await validPassword(password,current.passwordHash))throw new Error('Owner already exists with another credential; nothing was changed.');
+  return;
+ }
+ const inserted=await query<number>('with saved as (insert into users(username,display_name,password_hash) select '+arg(1)+', '+arg(2)+', '+arg(3)+' where not exists (select 1 from users) on conflict (username) do nothing returning id) select count(*)::int from saved',productionIssuer,displayName,await hashPassword(password));
+ if(inserted!==1)throw new Error('Owner bootstrap requires an empty database. No existing account was changed.');
+}
 
 async function seedTestAccounts(){
 const local=resolve(process.env.DEMO_CREDENTIALS||'.local/demo-accounts.json');
