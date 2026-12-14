@@ -34,13 +34,15 @@ echo 'PASS first and only configured owner, idempotent bootstrap and no password
 dc up -d --wait app
 PROOF_BASE="http://$(dc port app 4173)" node --input-type=module - <<'JS'
 import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 const {PROOF_ORIGIN:origin,PROOF_BASE:base,PROOF_OWNER:username}=process.env;
 const password=(await readFile(process.env.PROOF_PASSWORD_FILE,'utf8')).trim();
 const call=(path,body,sid)=>fetch(base+path,{method:'POST',headers:{origin,'content-type':'application/json',...(sid?{cookie:sid}:{})},body:JSON.stringify(body)});
 assert.equal(await fetch(base+'/api/health').then(r=>r.json()).then(j=>j.ready),true);
 assert.match(await fetch(base).then(r=>r.text()),/0[.]1[.]0 · Production/);
-const newAccount={username:'proof-guest',password:'fixture-password-123456',confirmPassword:'fixture-password-123456'};
+const guestCredential=randomBytes(24).toString('base64url');
+const newAccount={username:'proof-guest',password:guestCredential,confirmPassword:guestCredential};
 assert.equal((await call('/api/accounts',newAccount)).status,400);
 const owner=await call('/api/session',{username,password});assert.equal(owner.status,200);
 assert.equal((await owner.json()).canInvite,true);
