@@ -1,12 +1,13 @@
 import Fastify from 'fastify';
 import {Server} from 'socket.io';
 import {readFile} from 'node:fs/promises';
-import {query} from './db.ts';
+import {query,arg} from './db.ts';
 import {fail,payload,type Person} from './backend/contracts.ts';
 import {registerIdentity} from './backend/identity/index.ts';
 import {registerConversations} from './backend/conversations/index.ts';
 import {registerAttachments} from './backend/attachments/index.ts';
 import {registerPresence} from './backend/presence/index.ts';
+import {isProductionChatOrigin,validIssuerUsername} from './backend/identity/production.ts';
 import {releaseBadge} from './backend/release.ts';
 const port=Number(process.env.PORT||4173), origin=process.env.APP_ORIGIN||'http://localhost:'+port;
 const listen=process.env.LISTEN_HOST||'127.0.0.1';
@@ -28,6 +29,11 @@ web.addHook('onSend',async(_req,reply,payload)=>{reply.header('X-Content-Type-Op
 web.addHook('preHandler',async(req,reply)=>{if(req.url.startsWith('/api/')&&!['GET','HEAD'].includes(req.method)&&req.headers.origin!==origin)return fail(reply,403,'Request refused');});
 web.setErrorHandler((err,req,reply)=>{const error=payload(err);console.error(JSON.stringify({event:'http:error',code:typeof error.code==='string'?error.code:'internal',requestId:req.id}));fail(reply,error.statusCode===413?413:error.statusCode===415?415:error.statusCode===400?400:500,'Request failed');});
 if(await query("select count(*)::int from schema_migrations where version in (2,3,4)")!==3)throw new Error('Setup is not ready');
+if(isProductionChatOrigin(new URL(origin))||process.env.FARILINK_RELEASE_CHANNEL==='Production'){
+ const productionIssuer=process.env.FARILINK_INVITE_ISSUER??'';
+ if(!isProductionChatOrigin(new URL(origin))||process.env.FARILINK_RELEASE_CHANNEL!=='Production'||!validIssuerUsername(productionIssuer))throw new Error('Production chat requires its HTTPS origin and designated invite issuer.');
+ if(await query('select to_json(exists (select 1 from users where username='+arg(1)+'))',productionIssuer)!==true)throw new Error('Production owner is not ready.');
+}
 const all=await query<Person[]>("select coalesce(json_agg(row_to_json(x)),'[]') from (select id,display_name as name,avatar_id as \"avatarId\" from users order by display_name)x");
 web.get('/api/health',async()=>({ready:await query('select to_json(true)')===true}));
 
