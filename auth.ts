@@ -12,4 +12,4 @@ export async function validPassword(password:string,stored?:string){
  return expected.length===actual.length&&timingSafeEqual(actual,expected)&&!!stored;
 }
 export function readCookie(s=''){return s.split(';').map(x=>x.trim()).find(x=>x.startsWith('garbiati_session='))?.slice(17)||'';}
-export const cookie=(value:string,age=28800)=>'garbiati_session='+value+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+age;
+export const cookie=(value:string,age=28800,secure=false)=>'garbiati_session='+value+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+age+(secure?'; Secure':'');

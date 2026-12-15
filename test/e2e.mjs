@@ -33,6 +33,17 @@ try{
   return {evaluate,until,call,browserContextId,on};}
  if(signupOnly){
   const page=await open();
+  await check('Firelink sign-in branding is consistent on desktop and mobile',async()=>{
+   await page.until('!!document.querySelector(".login-card")');
+   for(const width of [1184,390]){
+    await page.call('Emulation.setDeviceMetricsOverride',{width,height:780,deviceScaleFactor:1,mobile:width===390});
+    assert.equal(await page.evaluate('document.title'),'Firelink Community');
+    assert.equal(await page.evaluate('document.querySelector(".login-wordmark").innerText'),'Firelink Community');
+    assert.equal(await page.evaluate('document.querySelector(".login-wordmark").getBoundingClientRect().width>0'),true);
+    assert.equal(await page.evaluate('/Local Demo|Garbiati Realtime/i.test(document.body.innerText) || !!document.querySelector(".login .sigil, .login .seal")'),false);
+   }
+   await page.call('Emulation.setDeviceMetricsOverride',{width:1184,height:748,deviceScaleFactor:1,mobile:false});
+  });
   const name='Signup '+Date.now().toString(36), password='123456';
   const form=(field,value,tab=page)=>tab.evaluate('('+((n,v)=>{
    const input=document.querySelector('input[name="'+n+'"]');
@@ -66,7 +77,32 @@ try{
    await form('confirmPassword',password);await submit();
    await page.until('document.querySelector(".identity")?.textContent.includes('+JSON.stringify(name)+')');
    await page.until('document.querySelector(".identity")?.textContent.includes("Signed in")');
+   assert.equal(await page.evaluate('document.querySelector(".sidebar-wordmark .wordmark-name").textContent'),'Firelink Community');
    assert.equal(await page.evaluate('fetch("/api/session").then(r=>r.status)'),200);
+  });
+  await check('Profile rejects invalid choices and saves only the authenticated account’s avatar',async()=>{
+   const endpoint='/api/profile/avatar';
+   const status=body=>page.evaluate('fetch('+JSON.stringify(endpoint)+',{method:"PATCH",headers:{"Content-Type":"application/json"},body:'+JSON.stringify(JSON.stringify(body))+'}).then(r=>r.status)');
+   const current=()=>page.evaluate('fetch("/api/session").then(r=>r.json()).then(b=>b.user.avatarId)');
+   const before=await current();assert.match(before,/^(scout|smith|healer|scholar|warden|minstrel)$/);
+   const next=before==='warden'?'healer':'warden';
+   assert.equal(await status({avatarId:'missing'}),400);
+   assert.equal(await status({avatarId:next,userId:'not-the-viewer'}),400);
+   assert.equal(await current(),before);
+   const choose=()=>page.evaluate('document.querySelector(".change-avatar").click()');
+   const pick=()=>page.evaluate('document.querySelector('+JSON.stringify('input[name=avatarId][value='+next+']')+').click()');
+   await choose();await page.until('document.querySelector(".avatar-dialog")?.open && document.querySelectorAll(".avatar-option").length===6');
+   await pick();await page.evaluate('document.querySelector(".avatar-actions button[type=button]").click()');
+   assert.equal(await current(),before);
+   await choose();await page.until('document.querySelector(".avatar-dialog")?.open');await pick();
+   await page.evaluate('document.querySelector(".avatar-actions button[type=submit]").click()');
+   await page.until('!document.querySelector(".avatar-dialog")');
+   assert.equal(await current(),next);
+   await page.call('Page.reload');
+   await page.until('document.querySelector(".identity img")?.getAttribute("src").includes('+JSON.stringify(next)+')');
+   await page.until('document.querySelector(".shrine img")?.naturalWidth>0');
+   const cached=await page.evaluate('fetch(document.querySelector(".shrine img").currentSrc).then(r=>r.headers.get("cache-control"))');
+   assert.match(cached,/immutable/);
   });
   await check('Wrong password gives a generic login error; the registered password signs in',async()=>{
    await page.evaluate('Array.from(document.querySelectorAll("button")).find(x=>x.textContent==="Sign out").click()');
@@ -114,6 +150,22 @@ try{
  const once=(txt)=>'Array.from(document.querySelectorAll(".bubble")).filter(x=>x.textContent==='+JSON.stringify(txt)+').length===1';
  await check('Invalid sign-in does not disclose the account',async()=>{await sign(C,'someone-not-a-fixture','wrong');await C.until('document.body.innerText.includes("Invalid username or password")');});
  await check('Three accounts log in and presence appears',async()=>{await Promise.all([sign(A,'alessandro'),sign(A2,'alessandro'),sign(B,'bruno'),sign(C,'cristiano')]);await A.until('document.body.innerText.includes("Bruno")');await B.until('document.body.innerText.includes("Alessandro")');await C.until('document.body.innerText.includes("Bruno")');});
+ await check('The sidebar shows the server-provided build label',async()=>{
+  const expected=process.env.EXPECTED_RELEASE_LABEL||'Local build';
+  assert.equal(await A.evaluate('document.querySelector(".release-label")?.textContent'),expected);
+ });
+ await check('Avatar changes sync to the second profile and other signed-in contacts',async()=>{
+  const current=await A.evaluate('fetch("/api/session").then(r=>r.json()).then(x=>x.user.avatarId)');
+  const choice=current==='scout'?'smith':'scout';const path='/assets/avatar-'+choice+'-v1.webp';
+  const result=await A.evaluate('fetch("/api/profile/avatar",{method:"PATCH",headers:{"Content-Type":"application/json"},body:'+JSON.stringify(JSON.stringify({avatarId:choice}))+'}).then(r=>r.status)');
+  assert.equal(result,200);
+  const own='document.querySelector(".identity img")?.getAttribute("src")==='+JSON.stringify(path);
+  await A2.until(own);
+  const peer=buttons('AlessandroOnline');
+  await B.until('('+peer+')?.querySelector("img")?.getAttribute("src")==='+JSON.stringify(path));
+  const shot=await A2.call('Page.captureScreenshot',{format:'png'});
+  await writeFile(join(report,'firelink-home.png'),Buffer.from(shot.data,'base64'));
+ });
  await check('Alessandro and Bruno open the same private conversation',()=>Promise.all([person(A,'Bruno'),person(A2,'Bruno'),person(B,'Alessandro')]));
  const text='PR1 witness '+new Date().toISOString();
  await check('Bruno sends; both Alessandro sessions receive one copy',async()=>{await send(B,text);await Promise.all([A.until(once(text)),A2.until(once(text)),B.until(once(text))]);await B.until('Array.from(document.querySelectorAll(".stamp")).some(x=>x.textContent.includes("Delivered"))');});
@@ -183,10 +235,26 @@ try{
  await check('Emoji picker inserts into the draft without sending',async()=>{
   await A.evaluate('document.querySelector('+JSON.stringify('button[aria-label="Choose emoji"]')+').click()');
   await A.until('!!document.querySelector(".emoji-picker")');
-  await A.evaluate('document.querySelector(".emoji-picker button").click()');
+  await A.until('!!document.querySelector(".emoji-grid button")');
+  await A.evaluate('document.querySelector(".emoji-grid button").click()');
   await A.until('document.querySelector("input[aria-label=Message]").value==="😀"');
-  assert.equal(await B.evaluate(has('😀')),false);
-  await send(A,'😀');await B.until(has('😀'));
+  const emojiOnly='Array.from(document.querySelectorAll(".emoji-only")).some(x=>x.textContent==="😀")';
+  assert.equal(await B.evaluate(emojiOnly),false);
+  await send(A,'😀');await B.until(emojiOnly);
+  for(const [value,selector] of [['👨‍👩‍👧‍👦','.emoji-only'],['🙌🏿','.emoji-only'],['🇧🇷','.emoji-only'],['1️⃣','.emoji-only'],['1','.bubble'],['Launch 🚀','.bubble']]){
+   await send(A,value);
+   await B.until('Array.from(document.querySelectorAll('+JSON.stringify(selector)+')).some(n=>n.textContent==='+JSON.stringify(value)+')');
+  }
+  await A.evaluate('document.querySelector('+JSON.stringify('button[aria-label="Choose emoji"]')+').click()');
+  await A.until('!!document.querySelector(".emoji-grid button")');
+  await A.evaluate('('+(()=>{
+   const input=document.querySelector('input[aria-label="Search emoji"]');
+   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'rocket');
+   input.dispatchEvent(new Event('input',{bubbles:true}));
+  }).toString()+')()');
+  await A.until('document.querySelector(".emoji-grid button")?.textContent==="🚀"');
+  await A.evaluate('document.querySelector(".emoji-grid button").click()');
+  await A.until('document.querySelector("input[aria-label=Message]").value==="🚀"');
  });
  await check('Home closes the conversation, stays signed in and keeps the draft',async()=>{
   await person(A,'Bruno');
@@ -197,7 +265,7 @@ try{
    input.dispatchEvent(new Event('input',{bubbles:true}));
   }).toString()+')('+JSON.stringify(draft)+')');
   await A.evaluate('document.querySelector(".home-link").click()');
-  await A.until('!!document.querySelector(".home-card")&&!document.querySelector(".composer")');
+  await A.until('!!document.querySelector(".shrine")&&!document.querySelector(".composer")');
   assert.equal(await A.evaluate('fetch("/api/session").then(r=>r.status)'),200);
   assert.equal(await A.evaluate('document.querySelector(".home-link").getAttribute("aria-current")'),'page');
   await person(A,'Bruno');
@@ -209,7 +277,7 @@ try{
   await A.call('Input.dispatchMouseEvent',{type:'mouseReleased',x:420,y:120,button:'left',clickCount:1});
   await person(A,'Cristiano');
   await A.evaluate('document.querySelector(".home-link").click()');
-  await A.until('!!document.querySelector(".home-card")');
+  await A.until('!!document.querySelector(".shrine")');
   await A.call('Emulation.setFocusEmulationEnabled',{enabled:false});
   await C.call('Page.bringToFront');
   await person(C,'Alessandro');
@@ -260,6 +328,13 @@ try{
     await A.until('!'+root+'.classList.contains("chat-open")');
     await A.until(visible('.sidebar')+'&& !('+visible('.conversation')+')');
     assert.equal(await A.evaluate('document.documentElement.scrollWidth <= window.innerWidth'),true);
+    await A.evaluate('document.querySelector(".change-avatar").click()');
+    await A.until('document.querySelector(".avatar-dialog")?.open');
+    const fit=await A.evaluate('(()=>{const r=document.querySelector(".avatar-dialog").getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1;})()');
+    assert.equal(fit,true);
+    if(width===390){const shot=await A.call('Page.captureScreenshot',{format:'png'});await writeFile(join(report,'firelink-picker-mobile.png'),Buffer.from(shot.data,'base64'));}
+    await A.evaluate('document.querySelector(".avatar-actions .quiet").click()');
+    await A.until('!document.querySelector(".avatar-dialog")');
     await person(A,'Bruno');
     await A.until(selected+'?.textContent==="Bruno"');
     await A.until(visible('.conversation')+'&& !('+visible('.sidebar')+')');
@@ -285,6 +360,30 @@ try{
    await A.call('Emulation.clearDeviceMetricsOverride');
    await A.call('Emulation.setTouchEmulationEnabled',{enabled:false});
   }
+ });
+ await check('Photo renders inline at a fixed size and stays private',async()=>{
+  await Promise.all([person(A,'Bruno'),person(B,'Alessandro')]);
+  const file=join(profile,'test-photo.png');
+  const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2kAAAAASUVORK5CYII=','base64');
+  await writeFile(file,bytes);
+  const root=(await A.call('DOM.getDocument')).root.nodeId;
+  const {nodeId}=await A.call('DOM.querySelector',{nodeId:root,selector:'input[type=file]'});
+  await A.call('DOM.setFileInputFiles',{nodeId,files:[file]});
+  await A.until('document.querySelector(".attachment-draft")?.textContent.includes("test-photo.png")');
+  await send(A,'Photo '+text);
+  const image='document.querySelector(".photo-preview img")';
+  await B.until('!!document.querySelector(".photo-preview")');
+  await B.evaluate('document.querySelector(".photo-preview").scrollIntoView({block:"center"})');
+  await B.until(image+'?.naturalWidth===1');
+  const src=await B.evaluate(image+'.getAttribute("src")');
+  assert.equal(await B.evaluate(image+'.getAttribute("width")'),'224');
+  assert.equal(await B.evaluate(image+'.getAttribute("height")'),'126');
+  assert.equal(await B.evaluate('fetch('+JSON.stringify(src)+').then(r=>r.headers.get("content-type"))'),'image/png');
+  assert.equal(await C.evaluate('fetch('+JSON.stringify(src)+').then(r=>r.status)'),404);
+  assert.equal(await B.evaluate('fetch('+JSON.stringify(src)+',{credentials:"omit"}).then(r=>r.status)'),401);
+  const pdf=await B.evaluate('document.querySelector("a.sent-file")?.getAttribute("href")');
+  assert.ok(pdf);
+  assert.equal(await B.evaluate('fetch('+JSON.stringify(pdf+'?preview=1')+').then(r=>r.status)'),404);
  });
  await check('Sign-out does not terminate the other browser profile',async()=>{await A.evaluate(buttons('Sign out')+'.click()');await A.until('!!document.querySelector("input[name=password]")');await A2.until('document.body.innerText.includes("Signed in")');});
  }

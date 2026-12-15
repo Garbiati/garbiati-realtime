@@ -3,3 +3,6 @@ app/public/client.js
 .local/
 .env
 test-results/
+
+gha-creds-*.json
+.hml-receipt/
