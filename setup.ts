@@ -15,6 +15,7 @@ await psql(await readFile(new URL('sql/001_chat.sql',import.meta.url),'utf8'));
 if(await query('select count(*)::int from schema_migrations where version=2')!==1)await psql(await readFile(new URL('sql/002_attachments.sql',import.meta.url),'utf8'));
 if(await query('select count(*)::int from schema_migrations where version=3')!==1)await psql(await readFile(new URL('sql/003_avatars.sql',import.meta.url),'utf8'));
 if(await query('select count(*)::int from schema_migrations where version=4')!==1)await psql(await readFile(new URL('sql/004_invitations.sql',import.meta.url),'utf8'));
+if(await query('select count(*)::int from schema_migrations where version=5')!==1)await psql(await readFile(new URL('sql/005_read_receipts.sql',import.meta.url),'utf8'));
 if(localSeed)await seedTestAccounts();
 if(hostedAccountsFile)await seedHostedAccounts(hostedAccountsFile);
 if(productionPasswordFile)await bootstrapProductionOwner(productionPasswordFile);

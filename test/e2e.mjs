@@ -167,8 +167,45 @@ try{
   await writeFile(join(report,'firelink-home.png'),Buffer.from(shot.data,'base64'));
  });
  await check('Alessandro and Bruno open the same private conversation',()=>Promise.all([person(A,'Bruno'),person(A2,'Bruno'),person(B,'Alessandro')]));
+ // Headless Chrome can mark multiple browser contexts visible simultaneously.
+ // Drive the visibility signal explicitly; the scroll geometry is real Chromium layout.
+ const tabVisibility=(p,state)=>p.evaluate(`Object.defineProperty(document,'visibilityState',{configurable:true,value:${JSON.stringify(state)}});document.dispatchEvent(new Event('visibilitychange'))`);
+ const receipt=(txt,status)=>'Array.from(document.querySelectorAll("[data-message-id]")).some(x=>x.querySelector(".bubble")?.textContent==='+JSON.stringify(txt)+' && x.querySelector(".stamp")?.textContent.endsWith('+JSON.stringify(' · '+status)+'))';
+ await Promise.all([tabVisibility(A,'hidden'),tabVisibility(A2,'hidden')]);
  const text='PR1 witness '+new Date().toISOString();
  await check('Bruno sends; both Alessandro sessions receive one copy',async()=>{await send(B,text);await Promise.all([A.until(once(text)),A2.until(once(text)),B.until(once(text))]);await B.until('Array.from(document.querySelectorAll(".stamp")).some(x=>x.textContent.includes("Delivered"))');});
+ await check('Offscreen and hidden do not read; foreground does, syncing the other device',async()=>{
+  const target='Read receipt '+text;
+  await A.call('Page.bringToFront');
+  await A2.evaluate('document.querySelector(".home-link").click()');
+  await A.evaluate('document.querySelector(".desk").style.maxHeight="110px"; document.querySelector(".desk").scrollTop=0');
+  for(let i=0;i<4;i++)await send(B,'Earlier '+i+' '+text);
+  await send(B,target);await A.until(once(target));await B.until(receipt(target,'Delivered'));
+  await A2.until('!!document.querySelector(".unread-badge")');
+  const node='Array.from(document.querySelectorAll("[data-message-id]")).find(x=>x.querySelector(".bubble")?.textContent==='+JSON.stringify(target)+')';
+  const outside='('+node+').getBoundingClientRect().top>=document.querySelector(".desk").getBoundingClientRect().bottom';
+  await A.evaluate('document.querySelector(".desk").scrollTop=0');
+  await A.until(outside);
+  await tabVisibility(A,'visible');await sleep(350);
+  assert.equal(await B.evaluate(receipt(target,'Delivered')),true);
+  await tabVisibility(A,'hidden');
+  await A.evaluate('document.querySelector(".desk").scrollTop=document.querySelector(".desk").scrollHeight');
+  await A.until('!('+outside+')');await sleep(350);
+  assert.equal(await B.evaluate(receipt(target,'Delivered')),true);
+  await tabVisibility(A,'visible');
+  await B.until(receipt(target,'Read'));
+  const shot=await B.call('Page.captureScreenshot',{format:'png'});
+  await writeFile(join(report,'sender-read.png'),Buffer.from(shot.data,'base64'));
+  // Other unread messages in the same conversation keep their badge.
+  await A2.until('!!document.querySelector(".unread-badge")');
+  await A.evaluate('document.querySelector(".desk").style.maxHeight=""');
+  await A.until('document.querySelector(".desk").clientHeight>110');
+  await A.evaluate('document.querySelector(".desk").scrollTop=0');
+  await A2.until('!document.querySelector(".unread-badge")');
+  await B.call('Page.reload');await person(B,'Alessandro');await B.until(receipt(target,'Read'));
+  await person(A2,'Bruno');
+  await tabVisibility(A2,'visible');
+ });
  await check('The preview contains the locally served artwork and both typefaces',async()=>{
   const ok=await A.evaluate('(async()=>{await document.fonts.ready; const types=Array.from(document.fonts).filter(f=>f.status==="loaded").map(f=>f.family); const src=await fetch("/assets/gothic-arch.webp"); const im=await createImageBitmap(await src.blob());return types.includes("Cinzel")&&types.includes("Inter")&&im.width>1000;})()');assert.equal(ok,true);
  });
@@ -271,7 +308,7 @@ try{
   await person(A,'Bruno');
   await A.until('document.querySelector("input[aria-label=Message]").value==='+JSON.stringify(draft));
  });
- await check('Home receives one unread cue, repeats stay silent, opening clears the badge',async()=>{
+ await check('Home sounds once; the badge clears when the messages become visible',async()=>{
   await A.call('Emulation.setFocusEmulationEnabled',{enabled:true});
   await A.call('Input.dispatchMouseEvent',{type:'mousePressed',x:420,y:120,button:'left',clickCount:1});
   await A.call('Input.dispatchMouseEvent',{type:'mouseReleased',x:420,y:120,button:'left',clickCount:1});
@@ -286,8 +323,9 @@ try{
   await send(C,'First unread '+text);await A.until(badge);await A.until('window.chimeStarts==='+String(count+1));
   await A2.until(badge);
   await send(C,'Second unread '+text);await sleep(250);assert.equal(await A.evaluate('window.chimeStarts'),count+1);
-  await person(A,'Cristiano');await A.until('!('+badge+')');
-  await send(C,'Already open '+text);await A.until(has('Already open '+text));assert.equal(await A.evaluate('window.chimeStarts'),count+1);
+  await A.call('Page.bringToFront');await person(A,'Cristiano');await tabVisibility(A,'visible');await A.until('!('+badge+')');
+  await A2.until('!('+badge+')');
+  await send(C,'Already open '+text);await A.until(has('Already open '+text));await C.until(receipt('Already open '+text,'Read'));assert.equal(await A.evaluate('window.chimeStarts'),count+1);
   await A.evaluate('document.querySelector(".home-link").click()');await send(C,'Unread again '+text);await A.until('window.chimeStarts==='+String(count+2));
   await A.call('Emulation.setFocusEmulationEnabled',{enabled:false});
  });

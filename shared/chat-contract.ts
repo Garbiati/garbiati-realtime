@@ -12,8 +12,9 @@ export type LiveMessage = {
   createdAt: string;
   attachment?: Attachment | null;
 };
-export type StoredMessage = LiveMessage & { deliveryStatus: DeliveryStatus };
+export type StoredMessage = LiveMessage & { deliveryStatus: DeliveryStatus; readAt: string | null };
 export type SendMessage = { conversationId: string; sendId: string; text: string };
 export type Receipt = { conversationId: string; messageId: string };
+export type ReadReceipt = Receipt & {readAt: string};
 export type HistoryResponse = { messages: StoredMessage[]; nextCursor: string | null };
 export type SessionResponse = { user: Account; canInvite?: boolean };

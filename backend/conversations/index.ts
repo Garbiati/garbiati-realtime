@@ -10,7 +10,7 @@ type CursorQuery={cursor?:string};
 const encCursor=(a:string,b:string)=>Buffer.from(JSON.stringify([a,b])).toString('base64url');
 function cursor(s:unknown):[string,string]|null{if(typeof s!=='string'||s.length>250)return null;try{const [at,id]=JSON.parse(Buffer.from(s,'base64url').toString());return typeof at==='string'&&Number.isFinite(Date.parse(at))&&uuid(id)?[at,id]:null;}catch{return null;}}
 export async function authorize(id:unknown,user:string){if(!uuid(id))return null;return query<Conversation|null>("select row_to_json(c) from (select id,a,b from conversations where id="+arg(1)+"::uuid and "+arg(2)+"::uuid in (a,b)) c",id,user);}
-export const msgCols="id,conversation_id as \"conversationId\",author_id as \"authorId\",body as text,created_at as \"createdAt\",case when delivered_at is not null then 'delivered' else 'saved' end as \"deliveryStatus\"";
+export const msgCols="id,conversation_id as \"conversationId\",author_id as \"authorId\",body as text,created_at as \"createdAt\",case when delivered_at is not null then 'delivered' else 'saved' end as \"deliveryStatus\", read_at as \"readAt\"";
 
 export const attachmentColumn="(select json_build_object('name',ma.file_name,'mimeType',ma.mime_type,'size',octet_length(ma.file_bytes)) from message_attachments ma where ma.message_id=m.id) as attachment";
 

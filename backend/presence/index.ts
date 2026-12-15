@@ -2,6 +2,7 @@ import type {Server} from 'socket.io';
 import {arg,query} from '../../db.ts';
 import {session,type Session} from '../identity/index.ts';
 import {authorize,msgCols} from '../conversations/index.ts';
+import type {ReadReceipt} from '../../shared/chat-contract.ts';
 import {type Person,type Message,uuid,payload} from '../contracts.ts';
 
 type Receipt=Pick<Message,'id'|'conversationId'|'authorId'|'createdAt'>;
@@ -40,6 +41,33 @@ io.on('connection',async s=>{
    ack({ok:true,message:m});
    if(fresh)publish(m,recipient);
   }catch{log('message:save_error');ack({ok:false,code:'FAILED'});}
+ });
+ s.on('message:read',async(value:unknown,ack:unknown)=>{
+  if(typeof ack!=='function')return;
+  const p=payload(value), ids=p.messageIds;
+  if(!uuid(p.conversationId)||!Array.isArray(ids)||ids.length<1||ids.length>50||!ids.every(uuid)){ack({ok:false});return;}
+  try {
+   if(!await session(s.request.headers.cookie)){ack({ok:false});return;}
+   const rows=await query<(ReadReceipt & {authorId:string;fresh:boolean})[]>(
+    `with eligible as (
+      select m.id,m.conversation_id,m.author_id,m.read_at from messages m
+      join conversations c on c.id=m.conversation_id
+      where c.id=${arg(1)}::uuid and ${arg(2)}::uuid in (c.a,c.b)
+      and m.author_id<>${arg(2)}::uuid and m.id=any(${arg(3)}::uuid[])
+    ), saved as (
+      update messages m set read_at=clock_timestamp() from eligible e
+      where m.id=e.id and m.read_at is null
+      returning m.id,m.conversation_id,m.author_id,m.read_at
+    ) select coalesce(json_agg(row_to_json(r)),'[]') from (
+      select id as "messageId",conversation_id as "conversationId",author_id as "authorId",read_at as "readAt",true as fresh from saved
+      union all
+      select id,conversation_id,author_id,read_at,false from eligible where read_at is not null
+    ) r`,p.conversationId,auth.id,'{'+[...new Set(ids)].join(',')+'}');
+   for(const {messageId,conversationId,readAt,authorId,fresh} of rows){
+    if(fresh)io.to('u:'+authorId).to('u:'+auth.id).emit('message:read',{messageId,conversationId,readAt});
+   }
+   ack({ok:true,receipts:rows.map(({messageId,conversationId,readAt})=>({messageId,conversationId,readAt}))});
+  }catch{ack({ok:false});}
  });
  s.on('message:received',async(value:unknown,ack?:SocketReply)=>{const p=payload(value);const done=typeof ack==='function'?ack:()=>{};try{
    if(!uuid(p.messageId)||!await session(s.request.headers.cookie)){done({ok:false});return;}

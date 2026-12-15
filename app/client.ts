@@ -1,9 +1,13 @@
-import type {Account,AvatarId,Presence as Person,SessionResponse as SessionPayload,HistoryResponse as HistoryPayload,LiveMessage,DeliveryStatus,SendMessage,Receipt} from '../shared/chat-contract.ts';
+import type {Account,AvatarId,Presence as Person,SessionResponse as SessionPayload,HistoryResponse as HistoryPayload,LiveMessage,DeliveryStatus,SendMessage,Receipt,ReadReceipt} from '../shared/chat-contract.ts';
 type SocketSendResult={ok:true;message:Message}|{ok:false;code:string};
 type ClientEvents={
  connect:[];disconnect:[];connect_error:[Error & {data?:{code?:string}}];
  'session:ended':[];'presence:snapshot':[Person[]];'profile:changed':[Account];'message:new':[Message];
- 'message:delivered':[Receipt];
+ 'message:delivered':[Receipt];'message:read':[ReadReceipt];
+};
+type WithTimeout={
+ emit(event:'message:send',payload:SendMessage,callback:(error:Error|null,out?:SocketSendResult)=>void):void;
+ emit(event:'message:read',payload:{conversationId:string;messageIds:string[]},callback:(error:Error|null,out?:{ok:boolean;receipts?:ReadReceipt[]})=>void):void;
 };
 interface ClientSocket {
  connected:boolean;
@@ -11,14 +15,14 @@ interface ClientSocket {
  disconnect():void;
  on<K extends keyof ClientEvents>(event:K,callback:(...args:ClientEvents[K])=>void):void;
  emit(event:'message:received',payload:{messageId:string}):void;
- timeout(ms:number):{emit(event:'message:send',payload:SendMessage,callback:(error:Error|null,out?:SocketSendResult)=>void):void};
+ timeout(ms:number):WithTimeout;
 }
 interface SocketWindow extends Window {io(options:{autoConnect:boolean;transports:string[]}):ClientSocket}
 class ApiError extends Error {
  readonly status:number;
  constructor(status:number,message:string){super(message);this.status=status;}
 }
-type Message=LiveMessage & {deliveryStatus?:DeliveryStatus};
+type Message=LiveMessage & {deliveryStatus?:DeliveryStatus;readAt?:string|null};
 type Pending={id:string;text:string;state:string;file?:File};
 const attachmentLimit=5*1024*1024;
 const attachmentTypes=['image/jpeg','image/png','image/webp','application/pdf'];
@@ -29,7 +33,7 @@ const el=(tag:string,cls:string,...children:import('react').ReactNode[])=>h(tag,
 const dt=(x:string)=>new Date(x).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
 function fold(a:Message[], b:Message[]) {
  const m=new Map(a.map(x=>[x.id,x]));
- b.forEach(x=>{const previous=m.get(x.id);m.set(x.id,{...previous,...x,...(previous?.deliveryStatus==='delivered'?{deliveryStatus:'delivered'}:{})});});
+ b.forEach(x=>{const previous=m.get(x.id);m.set(x.id,{...previous,...x,readAt:previous?.readAt??x.readAt,...(previous?.deliveryStatus==='delivered'?{deliveryStatus:'delivered'}:{})});});
  return [...m.values()].sort((x,y)=>x.createdAt.localeCompare(y.createdAt)||x.id.localeCompare(y.id));
 }
 async function api<T>(path:string,method='GET',body?:unknown):Promise<T>{
@@ -217,8 +221,8 @@ function App(){
   return()=>{viewport.removeEventListener('resize',resize);document.documentElement.style.removeProperty('--chat-viewport-height');};
  },[]);
  useEffect(()=>{if(selected&&mobileMode())mobileTitle.current?.focus({preventScroll:true});},[selected]);
- const [unread,setUnread]=useState<Record<string,string>>({});
- const unreadRef=useRef<Record<string,string>>({});
+ const [unread,setUnread]=useState<Record<string,Set<string>>>({});
+ const unreadRef=useRef<Record<string,Set<string>>>({});
  const receivedIds=useRef(new Set<string>());
  const audio=useRef<AudioContext|null>(null);
  const draftInput=useRef<HTMLInputElement|null>(null),fileInput=useRef<HTMLInputElement|null>(null);
@@ -230,9 +234,21 @@ function App(){
    o.connect(g);g.connect(c.destination);o.onended=()=>{o.disconnect();g.disconnect();};o.start(t);o.stop(t+.27);
   }catch{/* Keep the badge even if playback is unavailable. */}
  }
- function clearUnread(personId:string){
-  if(!unreadRef.current[personId])return;
-  const next={...unreadRef.current};delete next[personId];unreadRef.current=next;setUnread(next);
+ function clearReadBadges(ids:Set<string>){
+  let next=unreadRef.current;
+  for(const [person,pending] of Object.entries(next)){
+   const remaining=new Set([...pending].filter(id=>!ids.has(id)));
+   if(remaining.size===pending.size)continue;
+   if(next===unreadRef.current)next={...next};
+   if(remaining.size)next[person]=remaining;else delete next[person];
+  }
+  if(next!==unreadRef.current){unreadRef.current=next;setUnread(next);}
+ }
+ function applyReads(receipts:ReadReceipt[]){
+  if(!receipts.length)return;
+  const conversation=receipts[0].conversationId, read=new Map(receipts.map(r=>[r.messageId,r.readAt]));
+  setMessages(current=>({...current,[conversation]:(current[conversation]||[]).map(m=>read.has(m.id)?{...m,readAt:read.get(m.id)!}:m)}));
+  clearReadBadges(new Set(read.keys()));
  }
  const [loginBusy,setLoginBusy]=useState(false),[user,setUser]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState('');
  const [inviteToken,setInviteToken]=useState(currentInvite);
@@ -277,12 +293,14 @@ function App(){
     if(!receivedIds.current.has(msg.id)){
      receivedIds.current.add(msg.id);
      if(receivedIds.current.size>2048){const first=receivedIds.current.values().next().value;if(first)receivedIds.current.delete(first);}
-     if(active.current?.id!==msg.conversationId&&!unreadRef.current[msg.authorId]){
-      const next={...unreadRef.current,[msg.authorId]:msg.conversationId};unreadRef.current=next;setUnread(next);playChime();
-     }
+     const previous=unreadRef.current[msg.authorId];
+     const next={...unreadRef.current,[msg.authorId]:new Set([...(previous||[]),msg.id])};
+     unreadRef.current=next;setUnread(next);
+     if(active.current?.id!==msg.conversationId&&!previous)playChime();
     }
    }if(active.current?.id===msg.conversationId&&(!feed.current||feed.current.scrollHeight-feed.current.scrollTop-feed.current.clientHeight<150))requestAnimationFrame(()=>bottom.current?.scrollIntoView({block:'nearest'}));});
    c.on('message:delivered',({conversationId,messageId})=>setMessages(x=>({...x,[conversationId]:(x[conversationId]||[]).map((m:Message)=>m.id===messageId?{...m,deliveryStatus:'delivered'}:m)})));
+   c.on('message:read',r=>applyReads([r]));
    c.connect();return()=>{window.removeEventListener('offline',offline);window.removeEventListener('online',back);c.disconnect();socket.current=null;setOnline(false);};
  },[me?.id]);
  function resetPasswords(){setPassword('');setConfirmPassword('');setShowPassword(false);setShowConfirmation(false);}
@@ -304,7 +322,7 @@ function App(){
   }finally{setLoginBusy(false);}
  }
  async function logout(){try{await api('session','DELETE');}finally{reset();setUser('');setError('');}}
- async function refresh(id:string){try{const h=await api<HistoryPayload>('conversations/'+id+'/messages');change(id,h.messages);if(active.current?.id===id){setCursor(h.nextCursor);setHistoryError('');clearUnread(active.current.person.id);}return true;}catch(e){if(active.current?.id===id)setHistoryError(e instanceof ApiError&&e.status===404?'Conversation not found':'Couldn’t load messages');return false;}}
+ async function refresh(id:string){try{const h=await api<HistoryPayload>('conversations/'+id+'/messages');change(id,h.messages);clearReadBadges(new Set(h.messages.filter(m=>m.readAt).map(m=>m.id)));if(active.current?.id===id){setCursor(h.nextCursor);setHistoryError('');}return true;}catch(e){if(active.current?.id===id)setHistoryError(e instanceof ApiError&&e.status===404?'Conversation not found':'Couldn’t load messages');return false;}}
  function goHome(){
   generation.current++;
   active.current=null;
@@ -347,6 +365,48 @@ function App(){
  }
  const version=document.querySelector<HTMLMetaElement>('meta[name=farilink-build]')?.content;
  const id=selected?.id;const contact=selected?people.find(x=>x.id===selected.person.id)||selected.person:null;
+ const visibleMessages=id?messages[id]:undefined;
+ useEffect(()=>{
+  const root=feed.current,c=socket.current;
+  if(!id||!me||!root||!online||!c?.connected||loading||generatedInvite||choosingAvatar)return;
+  const unreadIds=new Set((visibleMessages||[]).filter(m=>m.authorId!==me.id&&!m.readAt).map(m=>m.id));
+  if(!unreadIds.size)return;
+  const seen=new Set<string>();
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  let inflight=false,stopped=false;
+  function schedule(ms:number){if(!stopped&&!timer)timer=setTimeout(flush,ms);}
+  function flush(){
+   timer=undefined;
+   if(stopped||inflight||document.visibilityState!=='visible'||!c?.connected||active.current?.id!==id||!id)return;
+   const messageIds=[...seen].filter(x=>unreadIds.has(x)).slice(0,50);
+   if(!messageIds.length)return;
+   inflight=true;
+   c.timeout(5500).emit('message:read',{conversationId:id,messageIds},(err,result)=>{
+    inflight=false;
+    if(stopped)return;
+    if(!err&&result?.ok){
+     for(const messageId of messageIds)unreadIds.delete(messageId);
+     applyReads(result.receipts||[]);
+     schedule(25);
+    }else schedule(1500);
+   });
+  }
+  const observer=new IntersectionObserver(entries=>{
+   for(const entry of entries){
+    const messageId=(entry.target as HTMLElement).dataset.messageId!;
+    if(entry.intersectionRatio>0)seen.add(messageId);else seen.delete(messageId);
+   }
+   schedule(25);
+  },{root});
+  const targets=Array.from(root.querySelectorAll<HTMLElement>('[data-message-id]')).filter(node=>unreadIds.has(node.dataset.messageId!));
+  const visibility=()=>{
+   seen.clear();
+   observer.disconnect();
+   if(document.visibilityState==='visible')targets.forEach(node=>observer.observe(node));
+  };
+  document.addEventListener('visibilitychange',visibility);visibility();
+  return ()=>{stopped=true;observer.disconnect();clearTimeout(timer);document.removeEventListener('visibilitychange',visibility);};
+ },[id,me?.id,online,loading,generatedInvite,choosingAvatar,visibleMessages]);
  if(boot)return el('main','shell',el('div','center','Opening Firelink…'));
  if(!me)return el('main','shell login',
   el('section','intro',el('div','login-wordmark wordmark-name','Firelink Community'),
@@ -389,7 +449,7 @@ function App(){
       loading?h('div',{className:'history-loading',role:'status'},'Loading messages…'):null,
       !id&&!historyError&&!loading?el('section','center home-card',el('p','home-eyebrow','Private chat'),h('h1',null,people.some(p=>p.id!==me.id&&p.online)?'Start a conversation':'No one is online'),el('p','muted',people.some(p=>p.id!==me.id&&p.online)?'Select someone who’s online in the People list.':'People will appear as online when they connect.')):null,
       id?el('div','timeline',cursor?h('button',{type:'button',className:'older quiet',onClick:older,disabled:busyOlder},busyOlder?'Loading…':'Load older messages'):null,
-        el('div','day','TODAY'),...((messages[id]||[]) as Message[]).map(m=>h('div',{key:m.id,className:'message '+(m.authorId===me.id?'out':''),'data-message-id':m.id},messageText(m.text),m.attachment?h(MessageAttachment,{key:m.id,url:'/api/conversations/'+id+'/attachments/'+m.id,name:m.attachment.name,mimeType:m.attachment.mimeType}):null,el('small','stamp',dt(m.createdAt)+(m.authorId===me.id?' · '+(m.deliveryStatus==='delivered'?'Delivered':'Saved · awaiting delivery'):'') ))),
+        el('div','day','TODAY'),...((messages[id]||[]) as Message[]).map(m=>h('div',{key:m.id,className:'message '+(m.authorId===me.id?'out':''),'data-message-id':m.id},messageText(m.text),m.attachment?h(MessageAttachment,{key:m.id,url:'/api/conversations/'+id+'/attachments/'+m.id,name:m.attachment.name,mimeType:m.attachment.mimeType}):null,el('small','stamp',dt(m.createdAt)+(m.authorId===me.id?' · '+(m.readAt?'Read':m.deliveryStatus==='delivered'?'Delivered':'Saved · awaiting delivery'):'') ))),
         ...((pending[id]||[]) as Pending[]).map(p=>h('div',{key:p.id,className:'message out pending'},messageText(p.text),p.file?el('div','sent-file',h(ComposerIcon,{kind:'clip'}),el('span','file-name',p.file.name)):null,el('small','stamp',p.state==='sending'?(p.file?'Uploading…':'Sending…'):p.state==='failed'?(p.file?'Couldn’t upload':'Couldn’t send'):'Send not confirmed'),p.state!=='sending'?h('button',{type:'button',className:'quiet',disabled:!online,onClick:()=>dispatch(id,p)},'Try again'):null)),
       h('div',{ref:bottom,'aria-hidden':true})):null),
     id?h('form',{className:'composer composer-polish',onSubmit:send,onKeyDown:(e:import('react').KeyboardEvent<HTMLFormElement>)=>{if(e.key==='Escape'&&emojiOpen){setEmojiOpen(false);draftInput.current?.focus();}}},
